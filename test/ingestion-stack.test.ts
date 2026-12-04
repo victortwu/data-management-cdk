@@ -1,7 +1,7 @@
 import * as cdk from 'aws-cdk-lib'
 import { Template, Match } from 'aws-cdk-lib/assertions'
 import { DataMgmtIngestionStack } from '../lib/stacks/ingestion-stack'
-import { stages } from '../config'
+import { emailConfig, stages } from '../config'
 
 const createStack = (stageName = 'Beta'): cdk.Stack => {
   const app = new cdk.App()
@@ -156,9 +156,7 @@ describe('EventBridge Rule', () => {
           object: { key: [{ prefix: 'uploads/' }] },
         }),
       },
-      Targets: Match.arrayWith([
-        Match.objectLike({ Arn: Match.anyValue() }),
-      ]),
+      Targets: Match.arrayWith([Match.objectLike({ Arn: Match.anyValue() })]),
     })
   })
 
@@ -185,5 +183,18 @@ describe('Email Lambda', () => {
       Timeout: 60,
       MemorySize: 512,
     })
+  })
+
+  test.each(stages)('files emails under the stage emailTenantId ($stageName)', (stage) => {
+    const app = new cdk.App()
+    const stack = new DataMgmtIngestionStack(app, `${stage.stageName}-Ingestion`, { stage })
+    Template.fromStack(stack).hasResourceProperties('AWS::Lambda::Function', {
+      Environment: { Variables: Match.objectLike({ TENANT_ID: stage.emailTenantId ?? '' }) },
+    })
+  })
+
+  test('every stage with email ingestion has an email tenant (empty writes uploads//...)', () => {
+    const missing = stages.filter((s) => emailConfig[s.stageName] && !s.emailTenantId)
+    expect(missing.map((s) => s.stageName)).toEqual([])
   })
 })

@@ -23,7 +23,8 @@ for (const stage of stages) {
       stage,
       landingBucketName: email.landingBucketName,
       ingestEmailAddress: email.ingestEmailAddress,
-      env: { account: '653102291240', region: 'us-east-1' },
+      domainIdentity: email.domainIdentity,
+      env: { account: email.account, region: 'us-east-1' },
     })
   }
 }

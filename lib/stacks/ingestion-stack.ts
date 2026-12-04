@@ -125,7 +125,8 @@ export class DataMgmtIngestionStack extends cdk.Stack {
       memorySize: 512,
       environment: {
         LANDING_BUCKET: this.landingBucket.bucketName,
-        TENANT_ID: props.stage.stageName === 'Beta' ? 'a29f58f2-8459-4575-bbc2-44b68b050b64' : '',
+        // '' only for stages without email ingestion (no emailConfig entry); a test guards Prod.
+        TENANT_ID: props.stage.emailTenantId ?? '',
       },
     })
 
