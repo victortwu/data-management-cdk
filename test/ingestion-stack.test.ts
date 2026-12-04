@@ -230,9 +230,10 @@ describe('Email combine-into-one-document flag', () => {
     expect(originalsGrants(template)).toBeGreaterThan(0)
   })
 
-  test('only Beta enables it (Prod after the Beta pilot)', () => {
+  test('enabled on Beta and Prod only (the generic Gamma stage stays off)', () => {
     expect(stages.filter((s) => s.emailCombineIntoOneDocument).map((s) => s.stageName)).toEqual([
       'Beta',
+      'Prod',
     ])
   })
 
