@@ -34,6 +34,7 @@ export const stages: StageConfig[] = [
     selfSignUp: false,
     machineClientTenantId: 'ea1cc884-de90-48eb-8236-136574aafe35',
     emailTenantId: 'ea1cc884-de90-48eb-8236-136574aafe35',
+    emailCombineIntoOneDocument: true,
     env: { account: '639914975031', region: 'us-west-2' },
   },
 ]
