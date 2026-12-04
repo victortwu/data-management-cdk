@@ -127,11 +127,18 @@ export class DataMgmtIngestionStack extends cdk.Stack {
         LANDING_BUCKET: this.landingBucket.bucketName,
         // '' only for stages without email ingestion (no emailConfig entry); a test guards Prod.
         TENANT_ID: props.stage.emailTenantId ?? '',
+        ...(props.stage.emailCombineIntoOneDocument
+          ? { EMAIL_COMBINE_INTO_ONE_DOCUMENT: 'true' }
+          : {}),
       },
     })
 
     this.landingBucket.grantRead(emailLambda, 'emails/*')
     this.landingBucket.grantPut(emailLambda, 'uploads/*')
+    // Originals live outside uploads/, so the processing rule (uploads/ prefix) never fires on them.
+    if (props.stage.emailCombineIntoOneDocument) {
+      this.landingBucket.grantPut(emailLambda, 'emails-originals/*')
+    }
 
     new events.Rule(this, 'EmailObjectCreatedRule', {
       eventPattern: {

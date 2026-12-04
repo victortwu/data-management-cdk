@@ -4,6 +4,8 @@ export interface StageConfig {
   machineClientTenantId?: string
   /** Tenant that emails to this stage's ingest address are filed under (single-tenant email ingestion). */
   emailTenantId?: string
+  /** Opt-in: one email becomes one combined PDF (body + attachments). Default off. */
+  emailCombineIntoOneDocument?: boolean
   env?: { account: string; region: string }
 }
 

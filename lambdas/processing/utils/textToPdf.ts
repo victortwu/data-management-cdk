@@ -13,7 +13,10 @@ export const textToPdf = async (text: string): Promise<Buffer> => {
   const doc = await PDFDocument.create()
   const font = await doc.embedFont(StandardFonts.Helvetica)
 
-  const sanitized = text.replace(/[^\x00-\xFF]/g, ' ')
+  // Helvetica (WinAnsi) throws on tabs, control chars and anything above 0xFF.
+  const sanitized = text
+    .replace(/\r\n?/g, '\n')
+    .replace(/[^\x00-\xFF]|[\x00-\x09\x0B-\x1F\x7F-\x9F]/g, ' ')
   const lines = wrapText(sanitized, font, FONT_SIZE, USABLE_WIDTH)
 
   for (let i = 0; i < lines.length; i += LINES_PER_PAGE) {

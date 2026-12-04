@@ -198,3 +198,61 @@ describe('Email Lambda', () => {
     expect(missing.map((s) => s.stageName)).toEqual([])
   })
 })
+
+describe('Email combine-into-one-document flag', () => {
+  const emailLambdaEnv = (template: Template): Record<string, string> =>
+    Object.values(template.findResources('AWS::Lambda::Function')).find(
+      (r) => r.Properties.Environment?.Variables?.TENANT_ID !== undefined,
+    )!.Properties.Environment.Variables
+
+  const originalsGrants = (template: Template): number =>
+    JSON.stringify(template.findResources('AWS::IAM::Policy')).split('emails-originals/*').length -
+    1
+
+  const create = (flag?: boolean): Template => {
+    const app = new cdk.App()
+    return Template.fromStack(
+      new DataMgmtIngestionStack(app, 'X-DataMgmtIngestionStack', {
+        stage: { stageName: 'X', emailCombineIntoOneDocument: flag },
+      }),
+    )
+  }
+
+  test('off by default: no env var, no emails-originals grant', () => {
+    const template = create()
+    expect(emailLambdaEnv(template).EMAIL_COMBINE_INTO_ONE_DOCUMENT).toBeUndefined()
+    expect(originalsGrants(template)).toBe(0)
+  })
+
+  test('enabled: env var and PutObject on emails-originals/*', () => {
+    const template = create(true)
+    expect(emailLambdaEnv(template).EMAIL_COMBINE_INTO_ONE_DOCUMENT).toBe('true')
+    expect(originalsGrants(template)).toBeGreaterThan(0)
+  })
+
+  test('no stage enables it yet', () => {
+    expect(stages.filter((s) => s.emailCombineIntoOneDocument)).toEqual([])
+  })
+
+  test('processing rule only fires for uploads/, never emails-originals/', () => {
+    const rules = Object.values(create(true).findResources('AWS::Events::Rule'))
+    const processing = rules.filter((r) =>
+      JSON.stringify(r.Properties.EventPattern).includes('"prefix":"uploads/"'),
+    )
+    expect(processing).toHaveLength(1)
+    expect(JSON.stringify(processing[0].Properties.EventPattern)).not.toContain('emails-originals')
+  })
+})
+
+describe('Email landing rule', () => {
+  test('fires only for the emails/ prefix', () => {
+    const app = new cdk.App()
+    const template = Template.fromStack(
+      new DataMgmtIngestionStack(app, 'X-DataMgmtIngestionStack', { stage: { stageName: 'X' } }),
+    )
+    const prefixes = Object.values(template.findResources('AWS::Events::Rule')).map(
+      (r) => r.Properties.EventPattern?.detail?.object?.key?.[0]?.prefix,
+    )
+    expect(prefixes.filter((p) => p?.startsWith('emails'))).toEqual(['emails/'])
+  })
+})
