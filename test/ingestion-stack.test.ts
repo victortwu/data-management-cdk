@@ -230,8 +230,10 @@ describe('Email combine-into-one-document flag', () => {
     expect(originalsGrants(template)).toBeGreaterThan(0)
   })
 
-  test('no stage enables it yet', () => {
-    expect(stages.filter((s) => s.emailCombineIntoOneDocument)).toEqual([])
+  test('only Beta enables it (Prod after the Beta pilot)', () => {
+    expect(stages.filter((s) => s.emailCombineIntoOneDocument).map((s) => s.stageName)).toEqual([
+      'Beta',
+    ])
   })
 
   test('processing rule only fires for uploads/, never emails-originals/', () => {

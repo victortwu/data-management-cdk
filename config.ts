@@ -26,6 +26,7 @@ export const stages: StageConfig[] = [
     stageName: 'Beta',
     machineClientTenantId: 'a29f58f2-8459-4575-bbc2-44b68b050b64',
     emailTenantId: 'a29f58f2-8459-4575-bbc2-44b68b050b64',
+    emailCombineIntoOneDocument: true,
   },
   { stageName: 'Gamma', selfSignUp: true },
   {
