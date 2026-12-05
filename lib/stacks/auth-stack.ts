@@ -4,6 +4,7 @@ import * as ssm from 'aws-cdk-lib/aws-ssm'
 import * as lambda from 'aws-cdk-lib/aws-lambda-nodejs'
 import * as lambdaBase from 'aws-cdk-lib/aws-lambda'
 import * as iam from 'aws-cdk-lib/aws-iam'
+import * as kms from 'aws-cdk-lib/aws-kms'
 import { Construct } from 'constructs'
 import { StageConfig } from '../../config'
 import * as path from 'path'
@@ -28,6 +29,10 @@ export class DataMgmtAuthStack extends cdk.Stack {
     const configTableArn = ssm.StringParameter.valueForStringParameter(
       this, `${prefix}/config-table-arn`,
     )
+    // The config table is encrypted with the processing key (data-management-cdk#8).
+    const processingKeyArn = ssm.StringParameter.valueForStringParameter(
+      this, `${prefix}/processing-key-arn`,
+    )
 
     // Post-confirmation Lambda
     const postConfirmationLambda = new lambda.NodejsFunction(this, 'PostConfirmationLambda', {
@@ -45,6 +50,7 @@ export class DataMgmtAuthStack extends cdk.Stack {
         resources: [configTableArn],
       }),
     )
+    kms.Key.fromKeyArn(this, 'ProcessingKey', processingKeyArn).grantDecrypt(postConfirmationLambda)
 
     // User Pool
     this.userPool = new cognito.UserPool(this, 'UserPool', {
@@ -78,11 +84,15 @@ export class DataMgmtAuthStack extends cdk.Stack {
     const clientReadAttributes = new cognito.ClientAttributes()
       .withStandardAttributes({ email: true, emailVerified: true })
       .withCustomAttributes('tenantId')
+    // Users may change only their email. custom:tenantId is set by the PostConfirmation trigger
+    // (admin API); a client-writable tenantId would let a user move into another tenant (#14).
+    const clientWriteAttributes = new cognito.ClientAttributes().withStandardAttributes({ email: true })
 
     this.userPoolClient = this.userPool.addClient('WebClient', {
       authFlows: { userSrp: true },
       preventUserExistenceErrors: true,
       readAttributes: clientReadAttributes,
+      writeAttributes: clientWriteAttributes,
       oAuth: {
         flows: { authorizationCodeGrant: true },
         scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
@@ -104,6 +114,7 @@ export class DataMgmtAuthStack extends cdk.Stack {
     // Machine client (client credentials grant — for MCP server, CLI, integrations)
     const machineClient = this.userPool.addClient('MachineClient', {
       generateSecret: true,
+      writeAttributes: clientWriteAttributes,
       oAuth: {
         flows: { clientCredentials: true },
         scopes: [
