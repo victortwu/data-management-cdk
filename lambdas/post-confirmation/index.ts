@@ -7,12 +7,22 @@ import {
 import { PostConfirmationTriggerHandler } from 'aws-lambda'
 import { randomUUID } from 'crypto'
 import { DEFAULT_CONFIG } from './constants/defaultConfig'
+import { logger } from '../shared/utils/logger'
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}))
 const cognito = new CognitoIdentityProviderClient({})
 const CONFIG_TABLE = process.env.CONFIG_TABLE!
 
 export const handler: PostConfirmationTriggerHandler = async (event) => {
+  // Also fires on ConfirmForgotPassword; only a fresh sign-up may provision a tenant.
+  if (event.triggerSource !== 'PostConfirmation_ConfirmSignUp') {
+    logger.info('Skipping tenant provisioning', {
+      reason: 'trigger_source',
+      triggerSource: event.triggerSource,
+    })
+    return event
+  }
+
   const tenantId = `t_${randomUUID().slice(0, 8)}`
   const userId = event.request.userAttributes.sub
 
