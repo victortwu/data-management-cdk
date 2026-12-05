@@ -72,3 +72,29 @@ describe('CfnOutputs', () => {
     template.hasOutput('UserPoolClientId', { Value: Match.anyValue() })
   })
 })
+
+describe('tenant isolation (data-management-cdk#8, #14)', () => {
+  test('every app client writes only email (never custom:tenantId)', () => {
+    const { template } = createStack()
+    const clients = template.findResources('AWS::Cognito::UserPoolClient')
+    expect(Object.keys(clients)).toHaveLength(2)
+    for (const c of Object.values(clients)) {
+      expect(c.Properties.WriteAttributes).toEqual(['email'])
+    }
+  })
+
+  test('PostConfirmation Lambda can decrypt with the processing key', () => {
+    const { template } = createStack()
+    const [keyParam] = Object.entries(template.findParameters('*')).filter(([, p]) =>
+      String(p.Default).endsWith('/processing-key-arn'),
+    )
+    template.hasResourceProperties('AWS::IAM::Policy', {
+      Roles: [{ Ref: Match.stringLikeRegexp('^PostConfirmationLambdaServiceRole') }],
+      PolicyDocument: {
+        Statement: Match.arrayWith([
+          { Action: 'kms:Decrypt', Effect: 'Allow', Resource: { Ref: keyParam[0] } },
+        ]),
+      },
+    })
+  })
+})
