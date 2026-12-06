@@ -1,0 +1,854 @@
+openapi: 3.1.0
+info:
+  title: Parsely API
+  version: 0.1.0
+  description: |
+    HTTP API (API Gateway v2) for the Parsely document pipeline: presigned uploads, document
+    listing/detail/edit/reprocess, and per-tenant classification and vendor configuration.
+
+    Source of truth: `lib/stacks/api-stack.ts` and the Lambda handlers under
+    `lambdas/{upload,documents,classifications,vendors}`. `test/openapi.test.ts` fails when the set
+    of routes in the stack and the set of operations in this file differ.
+
+    ## Authentication and tenancy
+
+    Every route has a JWT authorizer (Cognito user pool, audiences: the web app client and the
+    machine client). Send the token as `Authorization: Bearer <jwt>`.
+
+    The Lambdas resolve the tenant in `lambdas/shared/utils/tenantContext.ts`:
+
+    1. Browser tokens: the Cognito **ID token** must carry both `custom:tenantId` and `sub`. The
+       tenant is `custom:tenantId`. (An access token has no `custom:tenantId` and fails, see below.)
+    2. Machine tokens (client-credentials grant): no `sub`/`custom:tenantId`; the `client_id` claim
+       is looked up in the `MACHINE_CLIENT_TENANT_MAP` env var. The CDK stack sets it to
+       `{ <machineClientId>: <stage.machineClientTenantId> }`, one tenant per stage
+       (see `config.ts`). Cognito issues the scopes `parsely/read` and `parsely/write` to the
+       machine client, but **no route declares `authorizationScopes`, so the scopes are not
+       enforced**: any valid token for an accepted audience can call every route.
+
+    All data access is keyed by the resolved tenant; a document of another tenant is simply
+    "not found" (404).
+
+    ## Error shapes
+
+    Handler errors are `{ "error": "<CODE>", "message": "<text>" }` (see `Error`). Two other shapes exist:
+
+    * API Gateway itself answers 401 `{"message":"Unauthorized"}` (missing/invalid token) before any Lambda runs.
+    * If a Lambda throws outside a handler `try/catch`, API Gateway answers 500 `{"message":"Internal Server Error"}`.
+      This happens for: a token the tenant resolver rejects (every route), malformed JSON bodies on
+      `/upload`, `/classifications/{documentType}` and `/vendors/{vendorId}`, and unexpected errors
+      in those three Lambdas. The documents Lambda catches its own errors and returns
+      `{ "error": "INTERNAL_ERROR", "message": <raw exception message> }`, except that the tenant
+      resolver runs before its `try` and so also yields the gateway 500 shape.
+
+    CORS is open: any origin; methods GET, POST, PATCH, PUT, DELETE; headers `Authorization`, `Content-Type`.
+  x-events-note: See the root `x-events` key for the DocumentProcessed EventBridge event. It is not an HTTP route.
+servers:
+  - url: https://43j6p15jpe.execute-api.us-west-2.amazonaws.com
+    description: Prod (stored in SSM /Prod/datamgmt/api-url)
+  - url: https://xloboqgzpb.execute-api.us-west-2.amazonaws.com
+    description: Beta (stored in SSM /Beta/datamgmt/api-url)
+security:
+  - bearerAuth: []
+tags:
+  - name: Upload
+  - name: Documents
+  - name: Classifications
+  - name: Vendors
+paths:
+  /upload:
+    post:
+      tags: [Upload]
+      operationId: createUploads
+      summary: Create presigned S3 upload URLs for 1-50 files
+      description: |
+        Returns one presigned PUT URL per file (valid 900 s) into the landing bucket under
+        `uploads/{tenantId}/{batchId}/{filename}`. The client then PUTs the bytes with the same
+        `Content-Type`; the pipeline processes the object asynchronously.
+
+        If a file has `metadata`, a document record (`status: processed`, `source: upload`) is
+        written immediately, before the file is uploaded. The handler spreads `metadata` into the
+        stored item without an allow-list (see `UploadFileMetadata`).
+
+        **Known issue (unverified):** without `metadata.documentType` or `metadata.vendorName`, the
+        handler sets `typeDate` or `vendorDate` to `undefined`. Whether that write succeeds or
+        fails is not verified against DynamoDB.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadRequest'
+      responses:
+        '200':
+          description: One entry per requested file, in request order.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadResponse'
+        '400':
+          description: '`files` missing, not an array, empty, over 50 items, or a file lacks `filename` or `contentType`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/GatewayInternalError'
+  /documents:
+    get:
+      tags: [Documents]
+      operationId: listDocuments
+      summary: List documents (newest first, one optional index filter, date range, pagination)
+      description: |
+        Results are sorted descending by the sort key of the queried index (`ScanIndexForward=false`):
+        document id (ULID) without a filter, `statusDate`, `typeDate` or `vendorDate` with one.
+        Items are returned as stored (including `typeDate`, `vendorDate`, `statusDate`, `tenantId`);
+        no presigned URLs.
+
+        `startDate`/`endDate` are applied as a DynamoDB FilterExpression on `documentDate`
+        **after** `limit` items are read, so a page can contain fewer than `limit` items (even zero)
+        while `nextToken` is still non-null. Dates are compared as strings; no format is validated.
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 25, maximum: 100 }
+          description: >-
+            Parsed as `Math.min(Number(limit) || 25, 100)`: non-numeric or 0 gives 25, values above 100 give 100.
+            Negative values are not rejected and reach DynamoDB (likely a 500).
+        - name: nextToken
+          in: query
+          schema: { type: string }
+          description: Opaque cursor from a previous response (base64url JSON of DynamoDB `LastEvaluatedKey`). A malformed token yields 500.
+        - name: status
+          in: query
+          schema: { type: string }
+          description: Query the `ByStatus` index with `begins_with(statusDate, "{status}#")`. Mutually exclusive with `documentType` and `vendorName`.
+        - name: documentType
+          in: query
+          schema: { type: string }
+          description: Query the `ByType` index with `begins_with(typeDate, "{documentType}#")`. Mutually exclusive with `status` and `vendorName`.
+        - name: vendorName
+          in: query
+          schema: { type: string }
+          description: Query the `ByVendor` index with `begins_with(vendorDate, "{vendorName}#")` (the vendor slug, exact). Mutually exclusive with `status` and `documentType`.
+        - name: startDate
+          in: query
+          schema: { type: string }
+          description: Keep documents with `documentDate >= startDate` (string comparison, inclusive).
+        - name: endDate
+          in: query
+          schema: { type: string }
+          description: Keep documents with `documentDate <= endDate` (string comparison, inclusive).
+      responses:
+        '200':
+          description: A page of documents.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListDocumentsResponse'
+        '400':
+          description: More than one of `status`, `documentType`, `vendorName` supplied.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /documents/reprocess:
+    post:
+      tags: [Documents]
+      operationId: reprocessAllDocuments
+      summary: Re-classify every document of the tenant by keyword matching
+      description: |
+        Takes no body. Loads the tenant's classification and vendor configs and re-classifies every
+        document synchronously from its stored extracted text. This is keyword matching, not the
+        Bedrock model used by `reprocessDocument` with `mode: reclassify`:
+
+        * Document type: the config whose sub-type keywords match the highest fraction of keywords
+          (case-insensitive substring); `unknown` when nothing matches.
+        * Vendor: the first vendor config with an alias found in the text; its slug (the part
+          after `VENDOR#`) becomes `vendorName`.
+        * Attempts one `UpdateItem` per document that sets `documentType`, `subType`, `vendorName`,
+          `status` (`processed`, or `needs_review` for `unknown`), `tags`, `typeDate`, `vendorDate`
+          and `statusDate`, and removes `reviewReason`. Does not touch `version` or `confidence`,
+          and emits no event.
+        * For a document with no sub-type match, no vendor match or type `unknown`, the code binds
+          `null` for `subType`, `vendorName`, and for `typeDate` (type `unknown`) and `vendorDate`
+          (no vendor). `typeDate` and `vendorDate` are index sort keys (`ByType`, `ByVendor`).
+          Whether DynamoDB accepts `null` in an index key attribute (it requires the declared key
+          type, `S`) is not verified against DynamoDB. If it rejects the write, that document is
+          counted in `failed` and keeps its previous values.
+
+        The Lambda timeout is 60 s and the HTTP API integration limit is 30 s, so a large tenant can
+        time out at the gateway while the Lambda keeps running.
+      responses:
+        '200':
+          description: Counts. `failed` includes documents with no `extractedTextUri` and per-document errors.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, processed, failed]
+                properties:
+                  message: { type: string, example: Reprocessing complete }
+                  processed: { type: integer }
+                  failed: { type: integer }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /documents/{id}:
+    parameters:
+      - $ref: '#/components/parameters/DocumentId'
+    get:
+      tags: [Documents]
+      operationId: getDocument
+      summary: Get one document with presigned preview and download URLs
+      description: Presigned URLs expire after 900 s. A URL is `null` when the document has no corresponding stored object URI.
+      responses:
+        '200':
+          description: The stored document plus `previewUrls` and `downloadUrls`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      tags: [Documents]
+      operationId: updateDocument
+      summary: Edit document fields, with optional optimistic concurrency
+      description: |
+        Updates the supplied editable fields (`status`, `documentType`, `subType`, `vendorName`,
+        `documentDate`, `contactName`, `amounts`, `description`, `reviewNotes`; no value validation,
+        any JSON type is stored). Keys not in that list are ignored. `typeDate`, `vendorDate` and
+        `statusDate` are recomputed (`statusDate` uses the current time when `status` changes).
+
+        **Optimistic concurrency is opt-in.** Without `version`, the only guard is that the document
+        exists (404 otherwise) and `version` is not touched. With an integer `version`, the write
+        succeeds only if the stored `version` equals it (a missing stored `version` counts as 0, so
+        the first versioned write sends 0), and the stored `version` becomes `version + 1`. On a
+        mismatch the response is 409 with `currentVersion`. Clients read `version` from a GET or
+        PATCH response and echo it back.
+
+        **Known issue (unverified):** the handler builds the version condition as
+        `attribute_exists(documentId) AND if_not_exists(#version, :zero) = :expectedVersion`. The
+        intent is that a legacy document without `version` is treated as version 0. DynamoDB may
+        only permit `if_not_exists` in update expressions, not in a `ConditionExpression`, so a
+        versioned PATCH might fail with a validation error (500) instead of behaving as described.
+        This has not been verified against DynamoDB.
+
+        **Known issue (unverified):** `typeDate` and `vendorDate` are recomputed from the merged
+        stored and supplied values. Changing `documentDate` on a document that has no
+        `documentType` (or no `vendorName`) sets that index key to `undefined`, which may make the
+        write fail (500). The same applies to `POST /upload` metadata without `documentType` or
+        `vendorName`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchDocumentRequest'
+      responses:
+        '200':
+          description: The full updated document (all attributes, DynamoDB `ALL_NEW`), without presigned URLs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+        '400':
+          description: '`version` is not an integer, or the body has none of the editable fields.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`version` was supplied and does not match the stored version.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConflictError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /documents/{id}/reprocess:
+    parameters:
+      - $ref: '#/components/parameters/DocumentId'
+    post:
+      tags: [Documents]
+      operationId: reprocessDocument
+      summary: Re-emit the DocumentProcessed event, or re-classify with Bedrock, for one document
+      description: |
+        Body is optional (an empty body means `emit-only`). `mode`:
+
+        * `emit-only` (default): re-emit the stored metadata as a `DocumentProcessed` event
+          (see `x-events`). Nothing is changed.
+        * `reclassify`: re-run the Bedrock classifier (Nova Lite) over the stored extracted text,
+          overwrite the classification fields, `status` (`needs_review` for low confidence or type
+          `unknown`, else `processed`), `tags` and the index keys, then emit the event. Needs
+          `extractedTextUri`.
+
+        Any other `mode` value is not rejected: it takes the `emit-only` path and the response
+        echoes the supplied value.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReprocessRequest'
+      responses:
+        '200':
+          description: Result of the chosen mode.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ReprocessEmitResponse'
+                  - $ref: '#/components/schemas/ReprocessReclassifyResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`mode: reclassify` on a document with no `extractedTextUri` (`error: NO_EXTRACTED_TEXT`).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /classifications:
+    get:
+      tags: [Classifications]
+      operationId: listClassifications
+      summary: List the tenant's document-type configs
+      responses:
+        '200':
+          description: All config items whose sort key starts with `TYPE#`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [classifications]
+                properties:
+                  classifications:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ClassificationConfig'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/GatewayInternalError'
+  /classifications/stats:
+    get:
+      tags: [Classifications]
+      operationId: getClassificationStats
+      summary: Aggregate document counts by type, sub-type and vendor
+      description: Served by the documents Lambda. Scans every document of the tenant (all pages) on each call.
+      responses:
+        '200':
+          description: Counts. A document with no `documentType` or `unknown` counts as unclassified; one with no `vendorName` counts as an unmatched vendor.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassificationStats'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /classifications/{documentType}:
+    parameters:
+      - name: documentType
+        in: path
+        required: true
+        schema: { type: string }
+        description: Type key, stored as sort key `TYPE#{documentType}`. Not validated; `stats` is routed to the stats route only for GET.
+    put:
+      tags: [Classifications]
+      operationId: putClassification
+      summary: Create or replace a document-type config
+      description: Full replace (DynamoDB put) of `TYPE#{documentType}`. There is no distinct create status.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [label]
+              properties:
+                label: { type: string, description: Must be truthy. }
+                subTypes:
+                  $ref: '#/components/schemas/SubTypes'
+      responses:
+        '200':
+          description: The stored item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassificationConfig'
+        '400':
+          description: '`label` missing or empty.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/GatewayInternalError'
+    delete:
+      tags: [Classifications]
+      operationId: deleteClassification
+      summary: Delete a document-type config
+      responses:
+        '204':
+          description: Deleted. Empty body.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 'No such type (`error: NOT_FOUND`, message `Classification type not found`).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/GatewayInternalError'
+  /vendors:
+    get:
+      tags: [Vendors]
+      operationId: listVendors
+      summary: List the tenant's vendor configs
+      responses:
+        '200':
+          description: All config items whose sort key starts with `VENDOR#`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [vendors]
+                properties:
+                  vendors:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VendorConfig'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/GatewayInternalError'
+  /vendors/{vendorId}:
+    parameters:
+      - name: vendorId
+        in: path
+        required: true
+        schema: { type: string }
+        description: Vendor slug, stored as sort key `VENDOR#{vendorId}`. Not validated.
+    put:
+      tags: [Vendors]
+      operationId: putVendor
+      summary: Create or replace a vendor config
+      description: Full replace (DynamoDB put) of `VENDOR#{vendorId}`. The request field `displayName` is stored and returned as `label`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [displayName]
+              properties:
+                displayName: { type: string, description: Must be truthy. Stored as `label`. }
+                aliases:
+                  type: array
+                  items: { type: string }
+                  description: Defaults to `[]`. Element types are not validated.
+      responses:
+        '200':
+          description: The stored item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VendorConfig'
+        '400':
+          description: '`displayName` missing or empty.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/GatewayInternalError'
+    delete:
+      tags: [Vendors]
+      operationId: deleteVendor
+      summary: Delete a vendor config
+      responses:
+        '204':
+          description: Deleted. Empty body.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 'No such vendor (`error: NOT_FOUND`, message `Vendor not found`).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/GatewayInternalError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        Cognito ID token (browser users; needs `custom:tenantId` and `sub`) or a client-credentials
+        access token from the machine client (tenant mapped from `client_id`; scopes
+        `parsely/read` and `parsely/write` are issued but not enforced by any route).
+  parameters:
+    DocumentId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+      description: Document id (ULID).
+  responses:
+    Unauthorized:
+      description: Returned by API Gateway when the token is missing, invalid, expired or has the wrong audience. Not produced by a Lambda.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/GatewayError'
+          example: { message: Unauthorized }
+    NotFound:
+      description: 'No document with this id for the caller''s tenant (`error: NOT_FOUND`).'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: >-
+        Unhandled error caught by the documents Lambda (`error: INTERNAL_ERROR`, `message` is the raw
+        exception text). A rejected tenant context (it runs before the `try`) instead gives the gateway
+        shape `{"message":"Internal Server Error"}`.
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/Error'
+              - $ref: '#/components/schemas/GatewayError'
+    GatewayInternalError:
+      description: >-
+        This Lambda has no catch-all: any thrown error (bad token claims, malformed JSON body,
+        DynamoDB failure) surfaces as API Gateway's `{"message":"Internal Server Error"}`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/GatewayError'
+  schemas:
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          description: Machine-readable code.
+          examples: [VALIDATION_ERROR, NOT_FOUND, CONFLICT, NO_EXTRACTED_TEXT, INTERNAL_ERROR]
+        message: { type: string }
+    ConflictError:
+      allOf:
+        - $ref: '#/components/schemas/Error'
+        - type: object
+          required: [currentVersion]
+          properties:
+            currentVersion:
+              type: integer
+              description: The stored version (0 when the document has none). Reload and retry with it.
+          example:
+            error: CONFLICT
+            message: Document changed; reload and retry
+            currentVersion: 3
+    GatewayError:
+      type: object
+      description: Body generated by API Gateway, not by application code.
+      properties:
+        message: { type: string }
+    Amounts:
+      type: array
+      items: { type: string }
+      description: Dollar-formatted strings such as `$475.65`.
+    Document:
+      type: object
+      description: >-
+        A document item as stored in DynamoDB (partition key `tenantId`, sort key `documentId`).
+        Attributes are written by the processing Lambda, the upload Lambda (when `metadata` is
+        supplied), PATCH and reprocess, so most are optional.
+      required: [tenantId, documentId]
+      additionalProperties: true
+      properties:
+        tenantId: { type: string }
+        documentId: { type: string, description: ULID. }
+        status:
+          type: string
+          description: >-
+            Processing writes `pending`, `processed`, `needs_review`, `action_required` or `archived`.
+            PATCH accepts any value and does not validate it.
+        reviewReason: { type: string, description: 'Set when `needs_review`, for example a model flag reason, `low_confidence` or `processing_error: ...`.' }
+        reviewNotes: { type: string, description: Free text set via PATCH. }
+        fileType: { type: string }
+        source: { type: string, description: 'Seen in code: `upload`, `email`.' }
+        sourceEmailId: { type: string }
+        uploadedAt: { type: string, format: date-time }
+        s3Key: { type: string, description: Landing-bucket key; set only on records the upload Lambda writes from `metadata`. }
+        originalUri: { type: string, description: 's3:// URI in the processed bucket.' }
+        convertedPdfUri: { type: string }
+        extractedTextUri: { type: string }
+        documentDate: { type: string, description: 'Date string; filters compare it lexicographically.' }
+        documentType: { type: string }
+        subType: { type: [string, 'null'], description: 'Null after `POST /documents/reprocess` when no sub-type matched.' }
+        vendorName: { type: [string, 'null'], description: 'Vendor slug. Null after `POST /documents/reprocess` when no vendor matched.' }
+        vendorDisplay: { type: string, description: Human-readable vendor name (emitted on the event; set by processing). }
+        contactName: { type: string }
+        amounts:
+          $ref: '#/components/schemas/Amounts'
+        description: { type: string }
+        tags:
+          type: array
+          items: { type: string }
+        confidence:
+          type: string
+          enum: [high, medium, low]
+        version:
+          type: integer
+          description: Managed by PATCH when the client sends `version`. Absent on documents never edited with a version.
+        typeDate: { type: string, description: 'Index sort key `{documentType}#{documentDate}`.' }
+        vendorDate: { type: string, description: 'Index sort key `{vendorName}#{documentDate}`.' }
+        statusDate: { type: string, description: 'Index sort key `{status}#{timestamp}`.' }
+    DocumentDetail:
+      allOf:
+        - $ref: '#/components/schemas/Document'
+        - type: object
+          required: [previewUrls, downloadUrls]
+          properties:
+            previewUrls:
+              type: object
+              description: Inline PDF URLs.
+              required: [original, convertedPdf]
+              properties:
+                original: { type: [string, 'null'], format: uri }
+                convertedPdf: { type: [string, 'null'], format: uri }
+            downloadUrls:
+              type: object
+              description: '`Content-Disposition: attachment` URLs.'
+              required: [original, convertedPdf, extractedText]
+              properties:
+                original: { type: [string, 'null'], format: uri }
+                convertedPdf: { type: [string, 'null'], format: uri }
+                extractedText: { type: [string, 'null'], format: uri }
+    ListDocumentsResponse:
+      type: object
+      required: [documents, nextToken, count]
+      properties:
+        documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/Document'
+        nextToken:
+          type: [string, 'null']
+          description: Pass as `nextToken` for the next page; null on the last page.
+        count: { type: integer, description: Items in this page. }
+    PatchDocumentRequest:
+      type: object
+      description: At least one editable field is required.
+      properties:
+        version:
+          type: integer
+          description: >-
+            Expected stored version. Presence enables optimistic concurrency. Non-integer values
+            give 400. Note `null` and `""` coerce to 0 (`Number(null)`), so they behave as version 0.
+        status: { type: string }
+        documentType: { type: string }
+        subType: { type: string }
+        vendorName: { type: string }
+        documentDate: { type: string }
+        contactName: { type: string }
+        amounts:
+          $ref: '#/components/schemas/Amounts'
+        description: { type: string }
+        reviewNotes: { type: string }
+    ReprocessRequest:
+      type: object
+      properties:
+        mode:
+          type: string
+          default: emit-only
+          description: |
+            Documented values are `emit-only` and `reclassify`. The value is not validated: the
+            handler takes the `reclassify` path only for exactly `reclassify` and falls back to
+            `emit-only` for any other value.
+    ReprocessEmitResponse:
+      type: object
+      required: [documentId, mode, emitted]
+      properties:
+        documentId: { type: string }
+        mode: { type: string, description: 'Echo of the request `mode` (default `emit-only`).' }
+        emitted: { type: boolean, const: true }
+    ReprocessReclassifyResponse:
+      type: object
+      required: [documentId, mode, reclassified, status]
+      properties:
+        documentId: { type: string }
+        mode: { type: string, const: reclassify }
+        reclassified: { type: boolean, const: true }
+        documentType: { type: string }
+        subType: { type: string }
+        vendorName: { type: string }
+        confidence:
+          type: string
+          enum: [high, medium, low]
+        status: { type: string }
+    UploadRequest:
+      type: object
+      required: [files]
+      properties:
+        files:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/UploadFile'
+    UploadFile:
+      type: object
+      required: [filename, contentType]
+      properties:
+        filename: { type: string, description: Used verbatim in the S3 key. }
+        contentType: { type: string, description: Signed into the URL; the PUT must send the same Content-Type. }
+        metadata:
+          $ref: '#/components/schemas/UploadFileMetadata'
+    UploadFileMetadata:
+      type: object
+      description: >-
+        Pre-classified metadata. When present, a document record is written immediately.
+        The handler spreads this object into the stored item with no allow-list, so extra keys are
+        persisted too, and keys placed after the fixed attributes in the code can overwrite them
+        (including `tenantId`, `documentId`, `status`). Treat only the listed fields as supported.
+      additionalProperties: true
+      properties:
+        documentType: { type: string }
+        subType: { type: string }
+        vendorName: { type: string }
+        documentDate: { type: string }
+        description: { type: string }
+    UploadResponse:
+      type: object
+      required: [uploads]
+      properties:
+        uploads:
+          type: array
+          items:
+            type: object
+            required: [filename, uploadUrl, key, documentId, expiresIn]
+            properties:
+              filename: { type: string }
+              uploadUrl: { type: string, format: uri, description: Presigned S3 PUT URL. }
+              key: { type: string, description: 'uploads/{tenantId}/{batchId}/{filename}' }
+              documentId: { type: string, description: ULID, also sent as S3 object metadata `documentid`. }
+              expiresIn: { type: integer, const: 900 }
+    SubTypes:
+      type: object
+      description: Sub-type name to keyword list. Defaults to `{}`. Shape is not validated on write; reprocess assumes string arrays.
+      additionalProperties:
+        type: array
+        items: { type: string }
+    ClassificationConfig:
+      type: object
+      required: [tenantId, sk, label, subTypes]
+      properties:
+        tenantId: { type: string }
+        sk: { type: string, description: 'Sort key `TYPE#{documentType}`.' }
+        label: { type: string }
+        subTypes:
+          $ref: '#/components/schemas/SubTypes'
+    VendorConfig:
+      type: object
+      required: [tenantId, sk, label, aliases]
+      properties:
+        tenantId: { type: string }
+        sk: { type: string, description: 'Sort key `VENDOR#{vendorId}`.' }
+        label: { type: string, description: The `displayName` sent on PUT. }
+        aliases:
+          type: array
+          items: { type: string }
+    ClassificationStats:
+      type: object
+      required: [byType, unclassified, byVendor, unmatchedVendors]
+      properties:
+        byType:
+          type: array
+          items:
+            type: object
+            required: [type, count, subTypes]
+            properties:
+              type: { type: string }
+              count: { type: integer }
+              subTypes:
+                type: object
+                additionalProperties: { type: integer }
+        unclassified: { type: integer }
+        byVendor:
+          type: array
+          description: Sorted by count, descending.
+          items:
+            type: object
+            required: [vendor, count]
+            properties:
+              vendor: { type: string }
+              count: { type: integer }
+        unmatchedVendors: { type: integer }
+    DocumentProcessedDetail:
+      type: object
+      description: >-
+        `detail` of the `DocumentProcessed` EventBridge event. JSON.stringify drops undefined
+        fields, so every field except `tenantId` and `documentId` may be absent; consumers must
+        tolerate absence.
+      required: [tenantId, documentId]
+      properties:
+        tenantId: { type: string }
+        documentId: { type: string }
+        documentType: { type: string }
+        subType: { type: string }
+        vendorName: { type: string }
+        vendorDisplay: { type: string }
+        documentDate: { type: string }
+        amounts:
+          $ref: '#/components/schemas/Amounts'
+        description: { type: string }
+        confidence:
+          type: string
+          enum: [high, medium, low]
+        source: { type: string }
+        extractedTextUri: { type: string }
+        originalUri: { type: string }
+x-events:
+  DocumentProcessed:
+    description: |
+      EventBridge event, NOT an HTTP route. Producer: `emitDocumentProcessedEvent`
+      (`lambdas/processing/utils/emitDocumentProcessedEvent.ts`), called by the processing Lambda
+      after each document is saved, and by `POST /documents/{id}/reprocess` (both modes).
+      Published to the default event bus. Consumer: bdk-expense-processor. The key list is pinned
+      by `test/unit/documentProcessedEvent.contract.test.ts` (CANONICAL_DETAIL_KEYS), which must
+      match the consumer fixture `bdk-expense-processor/test/fixtures/documentProcessedEvent.contract.ts`.
+    source: parsely.processing
+    detailType: DocumentProcessed
+    detail:
+      $ref: '#/components/schemas/DocumentProcessedDetail'
