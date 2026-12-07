@@ -44,10 +44,11 @@ info:
     CORS is open: any origin; methods GET, POST, PATCH, PUT, DELETE; headers `Authorization`, `Content-Type`.
   x-events-note: See the root `x-events` key for the DocumentProcessed EventBridge event. It is not an HTTP route.
 servers:
-  - url: https://43j6p15jpe.execute-api.us-west-2.amazonaws.com
-    description: Prod (stored in SSM /Prod/datamgmt/api-url)
-  - url: https://xloboqgzpb.execute-api.us-west-2.amazonaws.com
-    description: Beta (stored in SSM /Beta/datamgmt/api-url)
+  - url: https://{apiId}.execute-api.{region}.amazonaws.com
+    description: Your deployment (/{Stage}/datamgmt/api-url)
+    variables:
+      apiId: { default: abc123defg }
+      region: { default: us-west-2 }
 security:
   - bearerAuth: []
 tags:
@@ -845,9 +846,9 @@ x-events:
       EventBridge event, NOT an HTTP route. Producer: `emitDocumentProcessedEvent`
       (`lambdas/processing/utils/emitDocumentProcessedEvent.ts`), called by the processing Lambda
       after each document is saved, and by `POST /documents/{id}/reprocess` (both modes).
-      Published to the default event bus. Consumer: bdk-expense-processor. The key list is pinned
+      Published to the default event bus. Downstream integrations subscribe to it via EventBridge. The key list is pinned
       by `test/unit/documentProcessedEvent.contract.test.ts` (CANONICAL_DETAIL_KEYS), which must
-      match the consumer fixture `bdk-expense-processor/test/fixtures/documentProcessedEvent.contract.ts`.
+      match the fixture kept by each downstream consumer.
     source: parsely.processing
     detailType: DocumentProcessed
     detail:

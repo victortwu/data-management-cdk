@@ -2,6 +2,11 @@
 
 AWS CDK infrastructure for a multi-tenant document intelligence pipeline that ingests, processes, classifies, and archives documents from multiple input channels (UI upload, email, bulk upload). The system extracts text using Textract, classifies and extracts metadata using Bedrock (Amazon Nova Lite), stores results in DynamoDB, and exposes a REST API for querying, reviewing, and managing documents.
 
+## Documentation
+
+- Site: https://victortwu.github.io/data-management-cdk/
+- API reference: https://victortwu.github.io/data-management-cdk/api.html
+
 ## Architecture
 
 ```
@@ -79,7 +84,7 @@ Config table items (TYPE# with subType keywords, VENDOR# with aliases) are injec
 
 ## Stacks
 
-Each stage (Beta, Gamma, Prod) deploys 4 core stacks + 1 optional email stack:
+Each stage (Beta, Gamma, Prod) deploys 4 core stacks, plus an optional per-deployment SES email stack:
 
 | Stack | Purpose |
 |-------|---------|
@@ -87,7 +92,7 @@ Each stage (Beta, Gamma, Prod) deploys 4 core stacks + 1 optional email stack:
 | `{Stage}-DataMgmtProcessingStack` | Processing + Archive Lambdas, processed/Glacier buckets, DynamoDB tables |
 | `{Stage}-DataMgmtAuthStack` | Cognito User Pool, post-confirmation Lambda (tenant provisioning) |
 | `{Stage}-DataMgmtApiStack` | API Gateway HTTP API, 4 Lambda handlers |
-| `{Stage}-BDK-DataMgmtEmailStack` | SES receipt rule (us-east-1, optional) |
+| Optional email stack | SES receipt rule (us-east-1), added per deployment when email ingestion is wanted |
 
 Cross-stack communication via SSM Parameter Store (`/{stage}/datamgmt/*`).
 
@@ -140,8 +145,8 @@ Note: `admin-create-user` does NOT trigger the post-confirmation Lambda. Use the
 
 | Environment | Account | Profile | Command |
 |-------------|---------|---------|---------|
-| Beta | `653102291240` | default | `npx cdk deploy "Beta-DataMgmt*"` |
-| Prod | `639914975031` | `datamgmt-prod` | `npx cdk deploy "Prod-DataMgmt*" --profile datamgmt-prod` |
+| Beta | `<BETA_ACCOUNT_ID>` | default | `npx cdk deploy "Beta-DataMgmt*"` |
+| Prod | `<PROD_ACCOUNT_ID>` | `datamgmt-prod` | `npx cdk deploy "Prod-DataMgmt*" --profile datamgmt-prod` |
 
 Deploy order (fresh environment): Ingestion → Processing → Auth → API
 Destroy order: API → Processing → Auth → Ingestion
