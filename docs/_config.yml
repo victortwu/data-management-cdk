@@ -1,0 +1,6 @@
+title: Parsely
+description: Multi-tenant document intelligence on AWS. Ingest, classify, extract and query documents.
+theme: jekyll-theme-minimal
+# Deployment-specific migration checklist, not product documentation.
+exclude:
+  - beta-migration.md
