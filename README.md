@@ -93,22 +93,7 @@ Cross-stack communication via SSM Parameter Store (`/{stage}/datamgmt/*`).
 
 ## API Endpoints
 
-All 12 endpoints require a Cognito JWT in the `Authorization` header.
-
-| Method | Path | Description |
-|--------|------|-------------|
-| `POST` | `/upload` | Generate presigned S3 upload URLs (1–50 files) |
-| `GET` | `/documents` | List documents with GSI routing + date range + pagination |
-| `GET` | `/documents/{id}` | Document detail with presigned download URLs |
-| `PATCH` | `/documents/{id}` | Update status/type/vendor/notes (9 editable fields) |
-| `POST` | `/documents/reprocess` | Re-classify all documents against current config |
-| `GET` | `/classifications` | List all TYPE# config items |
-| `GET` | `/classifications/stats` | Aggregate counts by type/subType/vendor |
-| `PUT` | `/classifications/{documentType}` | Create or update a classification config |
-| `DELETE` | `/classifications/{documentType}` | Remove a classification config |
-| `GET` | `/vendors` | List all VENDOR# config items |
-| `PUT` | `/vendors/{vendorId}` | Create or update a vendor config |
-| `DELETE` | `/vendors/{vendorId}` | Remove a vendor config |
+See [`docs/openapi.yaml`](docs/openapi.yaml) (OpenAPI 3.1; `test/openapi.test.ts` keeps it in sync with the stack's routes).
 
 ## Prerequisites
 
