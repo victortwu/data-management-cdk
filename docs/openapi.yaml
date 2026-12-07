@@ -67,12 +67,10 @@ paths:
         `Content-Type`; the pipeline processes the object asynchronously.
 
         If a file has `metadata`, a document record (`status: processed`, `source: upload`) is
-        written immediately, before the file is uploaded. The handler spreads `metadata` into the
-        stored item without an allow-list (see `UploadFileMetadata`).
-
-        **Known issue (unverified):** without `metadata.documentType` or `metadata.vendorName`, the
-        handler sets `typeDate` or `vendorDate` to `undefined`. Whether that write succeeds or
-        fails is not verified against DynamoDB.
+        written immediately, before the file is uploaded. Only the fields in `UploadFileMetadata`
+        are accepted; `tenantId`, `documentId`, `status`, `s3Key`, URIs and index keys always come
+        from the server. `typeDate` and `vendorDate` are written only when `documentType` or
+        `vendorName` is present. The whole batch is validated before anything is written.
       requestBody:
         required: true
         content:
@@ -87,7 +85,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/UploadResponse'
         '400':
-          description: '`files` missing, not an array, empty, over 50 items, or a file lacks `filename` or `contentType`.'
+          description: '`files` missing, not an array, empty, over 50 items, a file is not an object or has a missing, non-string or over-long `filename`/`contentType`, or a file has invalid `metadata` (unknown keys, wrong types or over-length values; the field is named in `message`). Nothing is written when any file is invalid.'
           content:
             application/json:
               schema:
@@ -731,24 +729,36 @@ components:
       type: object
       required: [filename, contentType]
       properties:
-        filename: { type: string, description: Used verbatim in the S3 key. }
-        contentType: { type: string, description: Signed into the URL; the PUT must send the same Content-Type. }
+        filename:
+          { type: string, minLength: 1, maxLength: 255, description: Used verbatim in the S3 key. }
+        contentType:
+          {
+            type: string,
+            minLength: 1,
+            maxLength: 255,
+            description: Signed into the URL; the PUT must send the same Content-Type.,
+          }
         metadata:
           $ref: '#/components/schemas/UploadFileMetadata'
     UploadFileMetadata:
       type: object
       description: >-
         Pre-classified metadata. When present, a document record is written immediately.
-        The handler spreads this object into the stored item with no allow-list, so extra keys are
-        persisted too, and keys placed after the fixed attributes in the code can overwrite them
-        (including `tenantId`, `documentId`, `status`). Treat only the listed fields as supported.
-      additionalProperties: true
+        Unknown keys are rejected with 400 `VALIDATION_ERROR`.
+      additionalProperties: false
       properties:
-        documentType: { type: string }
-        subType: { type: string }
-        vendorName: { type: string }
-        documentDate: { type: string }
-        description: { type: string }
+        documentType: { type: string, maxLength: 256 }
+        subType: { type: string, maxLength: 256 }
+        vendorName: { type: string, maxLength: 256 }
+        vendorDisplay: { type: string, maxLength: 256 }
+        documentDate: { type: string, maxLength: 256 }
+        contactName: { type: string, maxLength: 256 }
+        description: { type: string, maxLength: 4000 }
+        amounts:
+          type: array
+          maxItems: 50
+          items: { type: string, maxLength: 64 }
+        confidence: { type: string, enum: [high, medium, low] }
     UploadResponse:
       type: object
       required: [uploads]
@@ -762,7 +772,8 @@ components:
               filename: { type: string }
               uploadUrl: { type: string, format: uri, description: Presigned S3 PUT URL. }
               key: { type: string, description: 'uploads/{tenantId}/{batchId}/{filename}' }
-              documentId: { type: string, description: ULID, also sent as S3 object metadata `documentid`. }
+              documentId:
+                { type: string, description: ULID, also sent as S3 object metadata `documentid`. }
               expiresIn: { type: integer, const: 900 }
     SubTypes:
       type: object
