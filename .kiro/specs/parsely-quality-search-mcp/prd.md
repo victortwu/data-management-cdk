@@ -77,6 +77,14 @@ An earlier draft (`mcp-server.md`, 2026-06-29) proposed a standalone stack with 
 | PRS-MCP-3 | Every tool is tested for tenant isolation, and a missing or invalid token is rejected. | D5 |
 | PRS-MCP-4 | (Future, separate project) a Parsely chat UI consuming only this server. | D6 |
 
+**Decision (2026-12-09): authentication for MCP callers.** Both token types are supported. The server always forwards the bearer token it receives and never substitutes its own credentials, so the API's authorizer and tenant mapping remain the only gate.
+
+- Machine tokens (client credentials, one tenant per client through the existing client-to-tenant map) are for unattended agents and developer tools. First increment: read-only scope, one client per agent, secrets in a secret store and never in shared client config. A machine client gets write scope only for a named, reviewed use.
+- Per-user tokens are for chat UIs used by signed-in people. The UI passes its own token through. Write tools start with per-user tokens only.
+- Write tools are hidden from tokens that lack the write scope, not left to fail at call time.
+- Each tool call logs the token subject or client id. A shared machine client weakens attribution, so clients are not shared between people.
+- An OAuth authorization-code flow with PKCE for desktop clients that need a user identity is deferred until a concrete need exists, and would be its own issue.
+
 ## 6. Phasing
 
 - **Wave 1 (parallel):** Epic A (priority) and Epic B Layer 1 (PRS-SRCH-1 to 5) with the PRS-SRCH-6 spike.
@@ -107,7 +115,7 @@ An earlier draft (`mcp-server.md`, 2026-06-29) proposed a standalone stack with 
 
 1. Are the 12,000-character input cap or the 512-token output cap ever reached? (PRS-OBS-2 answers it.)
 2. Expected document volume per tenant, which decides whether a managed search engine is justified (PRS-SRCH-6).
-3. Does the machine-token tenant mapping suit agent use, or do agents need per-user tokens? (PRS-MCP-1.)
+3. Resolved 2026-12-09: both token types are supported (see the decision in section 5.3). Open only: whether a desktop client ever needs the authorization-code flow.
 
 ## 10. Traceability
 
