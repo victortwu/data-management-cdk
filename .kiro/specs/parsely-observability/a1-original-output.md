@@ -39,3 +39,11 @@ originalOutput: {
 ## Out of scope
 
 Changing any working value, prompt or model. Rate computation (A4). Backfilling old documents.
+
+## Decisions taken at RED review (2026-12-13)
+
+- A `null` from the model is treated like `undefined`: omitted from `originalOutput`.
+- The 16 KB guard measures `JSON.stringify(observations).length` (characters) over the whole observations object.
+- `reprocessOne` reclassify: if observations fail, the stale `originalOutput`, `processingContext` and `vendorMatch` from the stored item are removed, because they no longer describe the working values.
+- The caller derives `reviewReason` and passes it to `buildObservations({ analysis, reviewReason? })`; `capturedAt` is generated inside. `buildObservations` never throws, so no second try/catch at call sites.
+- Not covered by RED (known gap, add in VERIFY): email path (body plus attachments), a failed Put.
