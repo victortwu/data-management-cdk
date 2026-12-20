@@ -23,3 +23,10 @@
 | characterization: for an unmatched document the UpdateCommand binds null for `:td`, `:vd` | passes today by design, and is marked as a characterization (documented, not red) |
 
 The OpenAPI note update (deliverable 4) depends on running the probe against Beta, so it is a green-phase doc step, not a red test. If Beta credentials are unavailable, the PR states the finding as unverified and the probe command is handed to Victor.
+
+## Decisions taken at RED review (2026-12-13)
+
+- Guard: table name must contain `Beta` (case-sensitive) and must not contain `prod` (case-insensitive).
+- Only a `ValidationException` from the null update counts as `rejected`. Any other error (AccessDenied, throttling) is not evidence about key types: the runner cleans up and rethrows. The red test that classifies every error as `rejected` is to be changed accordingly (QE sign-off in VERIFY).
+- A partial index hit counts as `accepted-dropped-from-index`.
+- A real run must retry the index queries (GSIs are eventually consistent) before concluding "dropped".
