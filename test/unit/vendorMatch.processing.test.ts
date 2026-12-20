@@ -252,7 +252,9 @@ describe('processing handler: working values and event unchanged', () => {
     ddbMock.on(QueryCommand).rejects(new Error('config down'))
     await run()
     const failed = JSON.parse(detailRaw())
-    const strip = ({ documentId: _d, ...rest }: any) => rest
+    // documentId is a fresh ulid per run and is embedded in the S3 URIs; normalise it everywhere
+    // (URI shape is still compared) so only run-specific ids are ignored.
+    const strip = (d: any) => JSON.parse(JSON.stringify(d).split(d.documentId).join('<documentId>'))
     expect(strip(failed)).toEqual(strip(ok))
     expect(Object.keys(putItems()[0])).not.toContain('vendorMatch')
     expect(warn).toHaveBeenCalled()
