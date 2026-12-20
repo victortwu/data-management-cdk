@@ -47,6 +47,31 @@ curl -H "Authorization: Bearer $ID_TOKEN" \
 
 The API URL is stored in SSM at `/{stage}/datamgmt/api-url`. See the [API reference](api.html) for routes, request bodies and error shapes.
 
+## Metrics
+
+The Lambdas write CloudWatch metrics as Embedded Metric Format log records, so they need no extra IAM permission.
+
+Classification quality metrics use namespace `Parsely`. Every series has the dimensions `Service` (`ingest` for the processing Lambda, `api` for the documents Lambda) and `Environment` (the lower-cased stage name). Each metric is also emitted on this `Service`+`Environment` rollup alone.
+
+| Metric | Unit | Extra dimension | Counted when |
+|--------|------|-----------------|--------------|
+| `DocumentsProcessed` | Count | `DocumentType` | A document reaches classification, including one whose extraction or classification failed (`Unknown`). Not for pre-classified uploads or a reclassify. |
+| `ParseFailure` | Count | `Stage` (`Extract`, `Classify`) | Text extraction or the model call fails, or the model reply holds no JSON object |
+| `LowConfidence` | Count | `DocumentType` | The model reports low confidence |
+| `NeedsReview` | Count | `DocumentType` | The document is saved as `needs_review` |
+| `UnknownType` | Count | none | The model returns the `unknown` type |
+| `VendorMatchOutcome` | Count | `VendorMatch` (`Id`, `Alias`, `FreeText`) | The model returns a vendor and the vendor config could be read |
+| `InputTruncated` | Count | none | The extracted text is longer than what the model receives |
+| `ModelLatency` | Milliseconds | `Stage`, `ModelId` | Every model call |
+| `FieldCorrected` | Count | `Field` (`Type`, `Vendor`, `Date`, `Amount`, `InvoiceNumber`), plus a set with `Vendor` | A `PATCH` changes a field to a value that differs from the stored model output. `Vendor` is a configured vendor id or `Other`. |
+| `ObservabilityWriteFailed` | Count | `Stage` (`Observations`) | The observation attributes could not be built and the document was saved without them |
+
+`DocumentType` is one of the default document types or `Unknown`. Tenant ids, document ids, document text and free-text vendor names never appear in these records. A reclassify emits the per-classification metrics but not `DocumentsProcessed`. Counting is at least once: a queue message delivered twice is counted twice, as the legacy metrics are. A failed metric call is logged and never fails processing or a request.
+
+The processing stack adds a `parsely-quality-{environment}` dashboard in every stage. In prod only, it adds an alarm on the parse-failure share (`ParseFailure / DocumentsProcessed` for `Service=ingest`) above 0.2 for 3 consecutive hours. An hour with fewer than 10 documents counts as not breaching, and so does missing data. The alarm has no action configured.
+
+The earlier metrics `DocumentsProcessed`, `DocumentsFailed` and `ProcessingLatency` in namespace `DataManager` are unchanged.
+
 ## Deploy
 
 Prerequisites: Node.js 20+, AWS credentials, and a bootstrapped CDK environment.

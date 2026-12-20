@@ -21,6 +21,7 @@ import { persistPreClassifiedUris } from './utils/persistPreClassifiedUris'
 import { emitDocumentProcessedEvent } from './utils/emitDocumentProcessedEvent'
 import { logger } from '../shared/utils/logger'
 import { metrics, MetricUnit } from '../shared/utils/metrics'
+import { recordClassification, recordDocumentProcessed, recordParseFailure, type ParseStage } from '../shared/utils/qualityMetrics'
 
 const s3 = new S3Client({})
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}))
@@ -30,6 +31,22 @@ const extractTenantIdFromKey = (key: string): string => {
   // Key format: uploads/{tenantId}/{batchId}/{filename}
   const parts = key.split('/')
   return parts[1] ?? 'unknown'
+}
+
+/**
+ * Runs a pipeline step. When it throws, the document is counted as processed (Unknown type) and as a
+ * parse failure at `stage`, so the failure share stays at most 1; `false` skips the counting.
+ */
+const countFailedDocument = async <T>(stage: ParseStage | false, step: () => Promise<T>): Promise<T> => {
+  try {
+    return await step()
+  } catch (err) {
+    if (stage) {
+      recordDocumentProcessed()
+      recordParseFailure(stage)
+    }
+    throw err
+  }
 }
 
 const processDocument = async (
@@ -81,16 +98,13 @@ const processDocument = async (
   )
 
   // Extract text
-  let extractedText: string
-  if (preExtractedText) {
-    extractedText = preExtractedText
-  } else if (fileType === 'csv' || fileType === 'excel' || fileType === 'text') {
-    extractedText = fileBytes.toString('utf-8')
-  } else if (fileType === 'pdf') {
-    extractedText = await extractTextWithTextract(fileBytes, PROCESSED_BUCKET, originalUri)
-  } else {
-    extractedText = await extractTextWithTextract(fileBytes)
+  const extractText = async (): Promise<string> => {
+    if (preExtractedText) return preExtractedText
+    if (fileType === 'csv' || fileType === 'excel' || fileType === 'text') return fileBytes.toString('utf-8')
+    if (fileType === 'pdf') return extractTextWithTextract(fileBytes, PROCESSED_BUCKET, originalUri)
+    return extractTextWithTextract(fileBytes)
   }
+  const extractedText = await countFailedDocument(!skipLlm && 'Extract', extractText)
 
   const extractedTextUri = `${prefix}/extracted.txt`
   await s3.send(
@@ -115,7 +129,7 @@ const processDocument = async (
 
   // Analyze with LLM
   const analyzeStart = Date.now()
-  const analysis = await llm.analyze(extractedText, systemPrompt)
+  const analysis = await countFailedDocument('Classify', () => llm.analyze(extractedText, systemPrompt))
   const latencyMs = Date.now() - analyzeStart
 
   // Determine status based on confidence
@@ -126,6 +140,7 @@ const processDocument = async (
     reviewReason = analysis.flagReason ?? 'low_confidence'
   }
 
+  const observations = buildObservations({ analysis, reviewReason, systemPrompt, extractedText, modelId: llm.modelId, latencyMs, vendors })
   const metadata: DocumentRecord = {
     documentId,
     status,
@@ -146,9 +161,11 @@ const processDocument = async (
     confidence: analysis.confidence,
     tags: [analysis.documentType, analysis.subType, analysis.vendorName].filter(Boolean) as string[],
     sourceEmailId,
-    ...buildObservations({ analysis, reviewReason, systemPrompt, extractedText, modelId: llm.modelId, latencyMs, vendors }),
+    ...observations,
   }
 
+  recordDocumentProcessed(analysis.documentType)
+  recordClassification({ analysis, status, observations, modelId: llm.modelId, latencyMs })
   await saveMetadata(tenantId, metadata, ddb)
   await emitDocumentProcessedEvent(tenantId, metadata)
 }
