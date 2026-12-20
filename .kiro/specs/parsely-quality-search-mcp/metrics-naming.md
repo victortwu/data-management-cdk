@@ -10,7 +10,7 @@ Metrics are emitted as Embedded Metric Format (EMF) log records through AWS Lamb
 
 | Item | Rule |
 |---|---|
-| Namespace | One per service, PascalCase, equal to the service name (this service: `Parsely`). No per-stage or per-tenant namespaces. |
+| Namespace | One per service, PascalCase, equal to the service name (this service: `Parsely`). No per-stage or per-tenant namespaces. New metrics use `Parsely`. The three metrics that existed before this convention keep the legacy `DataManager` namespace and are not renamed (see section 8). |
 | Metric name | PascalCase, no spaces or separators, no unit and no stage in the name. Counts name the event (`ParseFailure`). Denominators are plural nouns (`DocumentsProcessed`). |
 | Dimension name | PascalCase. |
 | Log field name | camelCase for fields you log. The EMF record keeps the metric key in PascalCase (`ParseFailure`), so a metric and its detail fields share a record: `ParseFailure` plus `modelId`, `documentType`. |
@@ -20,8 +20,8 @@ Metrics are emitted as Embedded Metric Format (EMF) log records through AWS Lamb
 
 ## 2. Namespace and service dimension
 
-- Namespace is set once with Powertools (`namespace` option or `POWERTOOLS_METRICS_NAMESPACE`). Example: `Parsely`.
-- `Service` is a default dimension set from `POWERTOOLS_SERVICE_NAME`. Use a stable lower-kebab value per deployable unit (for example `ingest`, `api`). It separates Lambdas that share a namespace.
+- Namespace is set once with Powertools (`namespace` option, else `POWERTOOLS_METRICS_NAMESPACE`; the option wins). New metrics use `Parsely`. The three pre-existing metrics keep `DataManager`, so a dashboard or alarm reads both namespaces until they are migrated under section 8.
+- `Service` is a default dimension, but it does NOT come from `POWERTOOLS_SERVICE_NAME`. Powertools always adds a lowercase `service` default dimension from that variable or the `serviceName` option. The PascalCase `Service` has to be set explicitly. Each `Metrics` instance calls `clearDefaultDimensions()` and then `setDefaultDimensions({ Service, Environment })`. Without the clear, records carry three dimensions (`service`, `Service`, `Environment`) and the rollup set is wrong. Use a stable lower-kebab value per deployable unit (for example `ingest`, `api`). It separates Lambdas that share a namespace.
 - `Environment` is a default dimension with a small fixed set (`beta`, `prod`). Alarms are created for `prod` only.
 
 Every metric carries `Service` and `Environment`. Add further dimensions only from section 3.
@@ -46,7 +46,9 @@ Per-tenant or per-document questions are answered from the structured log fields
 
 ## 4. Dimension sets and rollups
 
-Every metric that uses extra dimensions also emits the `Service`+`Environment` rollup, so alarms and the headline graphs do not depend on the detail dimensions. In Powertools this is one metric emitted with two dimension sets (EMF allows several sets in one record). Do not create the rollup by summing detailed series in a dashboard.
+Every metric that uses extra dimensions also emits the `Service`+`Environment` rollup, so alarms and the headline graphs do not depend on the detail dimensions. In Powertools this is one metric emitted with several dimension sets (EMF allows this in one record): call `addDimensions()` once per detail set and once with `{}` for the rollup. The default dimensions merge into every set. Do not create the rollup by summing detailed series in a dashboard.
+
+All metrics in one flush share the same dimension sets. Metrics that need different dimension sets must be flushed separately: add the dimensions and metrics for one group, call `publishStoredMetrics()`, then do the next group. Otherwise each metric is emitted under dimensions it should not have.
 
 ## 5. Mapping structured log fields to metrics
 
@@ -87,12 +89,18 @@ Alarm (PRS-OBS-4): parse-failure share above a threshold over a rolling window, 
 
 ## 7. Powertools usage notes
 
-- Create the `Metrics` instance at module scope. Call `publishStoredMetrics()` (or use the `logMetrics` middleware) once per invocation so records flush before the Lambda freezes.
-- Enable the cold-start metric only if it is wanted. It adds a series.
-- Powertools flushes at 100 metrics per record. A handler that emits more splits into several records.
-- A metrics call that throws must not fail the handler. Wrap it as for any other extra write.
-- Use single-metric emission (`singleMetric`) only for a metric that needs dimensions the rest of the invocation does not use.
+Checked against `@aws-lambda-powertools/metrics` 2.33.0 (installed package plus unit tests that pin each point). Items marked unverified were not tested.
+
+- Create the `Metrics` instance at module scope and set the default dimensions once (section 2). Call `publishStoredMetrics()` once per invocation per dimension group (section 4). Verified: it clears metrics, request dimensions and metadata. Default dimensions stay.
+- Flush limit: Powertools flushes automatically at 100 metrics per record. Verified: 101 distinct metric names give two records. Values count too: repeated values for one name count toward the 100. An automatic flush also clears request dimensions, so values added after it carry only the default dimensions.
+- `singleMetric()` emits immediately without `publishStoredMetrics()`. Verified: it copies the parent default dimensions but drops the service name, so a lowercase `service` (or `service_undefined`) reappears. Call `clearDefaultDimensions()` and `setDefaultDimensions({ Service, Environment })` on the single instance as well. Use it only for a metric that needs dimensions the rest of the invocation does not use.
+- Metadata (`addMetadata`) is written into the EMF record. Verified.
+- The `logMetrics` middleware as an alternative to `publishStoredMetrics()`: unverified.
+- Cold-start metric (`captureColdStartMetric`) adds a series: unverified. Enable it only if it is wanted.
+- A metrics call that throws must not fail the handler. Wrap it as for any other extra write. This is a rule of this convention, not a Powertools behaviour.
 
 ## 8. Changing a name
 
 Metric names and dimensions are part of the alarm and dashboard contract. Treat a rename as a breaking change: add the new metric, run both for one review period, move alarms, then remove the old one. Update this note in the same PR.
+
+Legacy namespace: the three metrics that predate this convention stay in the `DataManager` namespace under their current names. They are not renamed or moved by this note. Only a later change that follows the procedure above may migrate them.
