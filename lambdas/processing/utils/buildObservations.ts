@@ -1,9 +1,25 @@
 import { logger } from '../../shared/utils/logger'
-import type { BedrockAnalysisResult, Observations } from '../types'
+import { MAX_INPUT_CHARS } from '../adapters/constants'
+import type { BedrockAnalysisResult, Observations, ProcessingContext } from '../types'
+import { promptHash } from './promptHash'
 
 export interface ObservationInput {
   analysis: BedrockAnalysisResult
   reviewReason?: string
+  systemPrompt?: string
+  extractedText?: string
+  modelId?: string
+  latencyMs?: number
+}
+
+/** Every attribute `buildObservations` can write. A reclassify removes these before rewriting them. */
+export const OBSERVATION_KEYS = ['originalOutput', 'processingContext'] as const satisfies readonly (keyof Observations)[]
+
+/** Returns the record without observation attributes, so stale ones never outlive a failed rebuild. */
+export const withoutObservations = <T extends Observations>(record: T): Omit<T, (typeof OBSERVATION_KEYS)[number]> => {
+  const copy = { ...record }
+  OBSERVATION_KEYS.forEach((key) => delete copy[key])
+  return copy
 }
 
 const MAX_OBSERVATIONS_CHARS = 16 * 1024
@@ -20,18 +36,39 @@ const MODEL_FIELDS = [
   'flagReason',
 ] as const
 
+const buildProcessingContext = ({
+  analysis,
+  systemPrompt,
+  extractedText,
+  modelId,
+  latencyMs,
+}: ObservationInput): ProcessingContext | undefined => {
+  const hasText = typeof extractedText === 'string'
+  const context: ProcessingContext = {
+    modelId: modelId || undefined,
+    promptHash: typeof systemPrompt === 'string' ? promptHash(systemPrompt) : undefined,
+    inputChars: hasText ? extractedText.length : undefined,
+    inputTruncated: hasText ? extractedText.length > MAX_INPUT_CHARS : undefined,
+    outputParsed: typeof analysis.parsed === 'boolean' ? analysis.parsed : undefined,
+    latencyMs: typeof latencyMs === 'number' && Number.isFinite(latencyMs) && latencyMs >= 0 ? latencyMs : undefined,
+  }
+  return Object.values(context).some((v) => v !== undefined) ? context : undefined
+}
+
 /**
  * Builds the observation attributes stored next to a document's working values.
  * Never throws: on any error, or when the result is over 16 KB, it logs a warning and
  * returns `{}` so the document is saved without observations.
  */
-export const buildObservations = ({ analysis, reviewReason }: ObservationInput): Observations => {
+export const buildObservations = (input: ObservationInput): Observations => {
+  const { analysis, reviewReason } = input
   try {
     const fields = Object.fromEntries(
       [...MODEL_FIELDS.map((k) => [k, analysis[k]] as const), ['reviewReason', reviewReason] as const],
     )
     const observations: Observations = {
       originalOutput: { ...fields, capturedAt: new Date().toISOString() } as Observations['originalOutput'],
+      processingContext: buildProcessingContext(input),
     }
     // The JSON round trip also deep-copies and drops undefined values.
     const serialized = JSON.stringify(observations, (_k, v) => (v === null ? undefined : v))

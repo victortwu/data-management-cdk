@@ -14,7 +14,7 @@ import { extractTextWithTextract } from './utils/extractTextWithTextract'
 import { createLlmAdapter } from './adapters'
 import { buildBedrockPrompt } from './utils/buildBedrockPrompt'
 import { getFileFromS3 } from './utils/getFileFromS3'
-import { buildObservations } from './utils/buildObservations'
+import { safeObservations } from './utils/safeObservations'
 import { saveMetadata } from './utils/saveMetadata'
 import { persistPreClassifiedUris } from './utils/persistPreClassifiedUris'
 import { emitDocumentProcessedEvent } from './utils/emitDocumentProcessedEvent'
@@ -112,7 +112,9 @@ const processDocument = async (
   }
 
   // Analyze with LLM
+  const analyzeStart = Date.now()
   const analysis = await llm.analyze(extractedText, systemPrompt)
+  const latencyMs = Date.now() - analyzeStart
 
   // Determine status based on confidence
   let status: DocumentStatus = 'processed'
@@ -142,7 +144,7 @@ const processDocument = async (
     confidence: analysis.confidence,
     tags: [analysis.documentType, analysis.subType, analysis.vendorName].filter(Boolean) as string[],
     sourceEmailId,
-    ...buildObservations({ analysis, reviewReason }),
+    ...safeObservations({ analysis, reviewReason, systemPrompt, extractedText, modelId: llm.modelId, latencyMs }),
   }
 
   await saveMetadata(tenantId, metadata, ddb)

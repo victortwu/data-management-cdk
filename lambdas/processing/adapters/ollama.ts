@@ -1,7 +1,9 @@
 import type { LlmAdapter } from './types'
+import { MAX_INPUT_CHARS } from './constants'
 import { parseJsonResponse } from './parseJsonResponse'
 
 export const createOllamaAdapter = (endpoint: string, model: string): LlmAdapter => ({
+  modelId: model,
   analyze: async (text, systemPrompt) => {
     const response = await fetch(`${endpoint}/api/chat`, {
       method: 'POST',
@@ -11,12 +13,12 @@ export const createOllamaAdapter = (endpoint: string, model: string): LlmAdapter
         stream: false,
         messages: [
           { role: 'system', content: systemPrompt },
-          { role: 'user', content: `Analyze this document and return a JSON object:\n\n${text.slice(0, 12000)}` },
+          { role: 'user', content: `Analyze this document and return a JSON object:\n\n${text.slice(0, MAX_INPUT_CHARS)}` },
         ],
       }),
     })
 
-    const data = await response.json()
+    const data = (await response.json()) as { message?: { content?: string } }
     return parseJsonResponse(data.message?.content ?? '{}')
   },
 })
