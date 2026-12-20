@@ -30,3 +30,11 @@ Vendor config comes from a best-effort `getVendorConfig(tenantId, ddb)` that que
 ## Out of scope
 
 Resolving the vendor to a configured id (held back until A7 decides). Fuzzy matching.
+
+## Decisions taken at RED review (2026-12-13)
+
+- `getVendorConfig(tenantId, ddb)` never rejects. It returns the tenant's `VENDOR#` rows (`[]` for none), or `undefined` on failure after a warning. It follows `LastEvaluatedKey`.
+- `buildObservations` with `vendors === undefined` omits `vendorMatch` entirely, even when the model returned no vendor.
+- On reclassify, if the config lookup or observations fail, a stale `vendorMatch` is removed from the saved item.
+- Normalization is trim plus lowercase only; non-string vendor gives `None`.
+- To verify: the processing and documents Lambdas can read the config table (IAM). QE checks with `cdk synth` in VERIFY.
