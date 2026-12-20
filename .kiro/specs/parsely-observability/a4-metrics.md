@@ -8,6 +8,14 @@ Design: `design.md` D8. Names come ONLY from `../parsely-quality-search-mcp/metr
 2. **`Environment` dimension source.** The stack stage name must reach the Lambdas as `POWERTOOLS_SERVICE_NAME` and an environment variable. Confirm the value set (`beta`, `prod`) maps from the stage names.
 3. **Powertools claims.** The note's statements on the 100-metric flush, `singleMetric` and multi-dimension-set emission were written from memory. QE verifies each against the installed `@aws-lambda-powertools/metrics` before a test depends on it.
 
+## Provisional defaults (naming note landed 2026-12-13; Victor may override)
+
+- New metrics are emitted by a NEW module-scope `Metrics` instance under namespace `Parsely` (`lambdas/shared/utils/qualityMetrics.ts`). The existing `DataManager` instance and its three metrics (`DocumentsProcessed`, `DocumentsFailed`, `ProcessingLatency`) are left exactly as they are (naming note section 8: run both, move later). Note the catalogue also names `DocumentsProcessed`; under `Parsely` it carries the `DocumentType` dimension and is a separate series.
+- `Service` comes from `POWERTOOLS_SERVICE_NAME` (`ingest` for the processing Lambda, `api` for the documents Lambda) and `Environment` from a new env var `ENVIRONMENT` set by the stacks to the lower-cased stage (`beta`, `prod`; any other stage maps to its lower-cased name and gets no alarm).
+- The alarm exists only when the lower-cased stage is `prod`. The dashboard exists in every stage.
+- Parse-failure share alarm: metric math `ParseFailure / DocumentsProcessed` (Service=ingest, Environment=prod rollup), threshold 0.2 over 3 x 1-hour periods, `DocumentsProcessed` minimum 10 per period else not breaching (`TreatMissingData: notBreaching`). Threshold is a tunable constant, not a decision.
+- Stages: `Stage` dimension values for `ParseFailure` and `ModelLatency` are `Extract` and `Classify`.
+
 ## Scope split
 
 | Part | Needs the naming decision | When |
