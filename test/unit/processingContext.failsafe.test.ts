@@ -22,16 +22,15 @@ jest.mock('../../lambdas/processing/utils/getFileFromS3', () => ({
   getFileFromS3: async () => ({ bytes: Buffer.from('Acme receipt'), metadata: { documentid: '' } }),
 }))
 jest.mock('../../lambdas/processing/utils/textToPdf', () => ({ textToPdf: async () => Buffer.from('pdf') }))
-jest.mock('../../lambdas/processing/utils/promptHash', () => ({ promptHash: (...a: unknown[]) => mockHash(...a) }), { virtual: true })
-jest.mock(
-  '../../lambdas/processing/utils/buildObservations',
-  () => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const actual = (() => { try { return jest.requireActual('../../lambdas/processing/utils/buildObservations') } catch { return {} } })()
-    return { ...actual, buildObservations: (...a: unknown[]) => (mode === 'build' ? mockBuild(...a) : actual.buildObservations?.(...a) ?? {}) }
-  },
-  { virtual: true },
-)
+// Both modules exist now, so these are ordinary (non-virtual) mocks. `virtual: true` on an existing file
+// let jest.requireActual('.../buildObservations') resolve its './promptHash' import to the REAL module
+// on some runs (cold transform cache, parallel workers), so mockHash was never called.
+jest.mock('../../lambdas/processing/utils/promptHash', () => ({ promptHash: (...a: unknown[]) => mockHash(...a) }))
+jest.mock('../../lambdas/processing/utils/buildObservations', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const actual = jest.requireActual('../../lambdas/processing/utils/buildObservations')
+  return { ...actual, buildObservations: (...a: unknown[]) => (mode === 'build' ? mockBuild(...a) : actual.buildObservations(...a)) }
+})
 
 const s3Mock = mockClient(S3Client)
 const ddbMock = mockClient(DynamoDBDocumentClient)
