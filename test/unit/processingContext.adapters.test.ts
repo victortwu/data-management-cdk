@@ -113,9 +113,10 @@ describe('bedrock adapter: input cap and parsed', () => {
     expect(sentBedrock().messages[0].content[0].text.length).toBe(PREFIX.length + maxChars())
   })
   it('[RED] result carries parsed:true for JSON, parsed:false for a non-JSON reply', async () => {
-    bedrockMock.on(InvokeModelCommand).resolvesOnce({ body: okBody(GOOD) } as any)
+    bedrockMock.on(InvokeModelCommand)
+      .resolvesOnce({ body: okBody(GOOD) } as any)
+      .resolvesOnce({ body: rawBody('sorry, cannot help') } as any)
     expect(((await createBedrockAdapter('m').analyze('t', 's')) as any).parsed).toBe(true)
-    bedrockMock.on(InvokeModelCommand).resolvesOnce({ body: rawBody('sorry, cannot help') } as any)
     expect(await createBedrockAdapter('m').analyze('t', 's')).toEqual({
       documentType: 'unknown', confidence: 'low', flagReason: 'Failed to parse response', parsed: false,
     })
