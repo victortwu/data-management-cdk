@@ -227,7 +227,7 @@ describe('scoreRun [RED]: unknown, errors, missing events', () => {
     )
     expect(s.failures).toEqual([{ id: 'a', reason: 'missing_event' }])
     expect(s.vendors['Acme Supplies'].correct).toBe(0)
-    expect(s.vendors['Globex Utilities'].correct).toBe(1)
+    expect(s.vendors['Globex Utilities']).toEqual({ n: 4, correct: 4, accuracy: 1 })
   })
 
   it('error entry with labels null scores nothing and lists nothing it cannot score', () => {
