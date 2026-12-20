@@ -23,3 +23,10 @@ Design: `design.md` D9. Depends on A5 (manifest format and validator). Stacked o
 | `npm run eval:parsely` script exists and `--help` exits 0 without AWS | script absent |
 
 A real run needs Beta credentials and the private set. It is an operator step, not part of this phase.
+
+## Decisions taken at RED review (2026-12-13)
+
+- Paths: `scripts/eval/{guard,score,report,harness}.ts` plus a CLI entry wired to `npm run eval:parsely`. Scratch tenant ids start with `eval-scratch-` and are unique per run.
+- The scorer compares normalized strings only; it does not resolve vendor slugs through config (the event carries what the model returned, which is the thing being measured). Revisit only if A7 shows slug/label noise.
+- Expected `documentType: 'unknown'` still counts as wrong when the event says unknown. Duplicate result ids: first wins. `invoiceNumber` is scored only if the event Detail has the key.
+- The harness installs its own `aws-sdk-client-mock` stubs (dev dependency). It sets `DOCUMENT_TABLE` and `CONFIG_TABLE` before importing the handler. The CLI's Beta environment contract (variable names) is fixed by the implementer and documented in `docs/eval-set.md`; a full CLI pass test is added in VERIFY.
