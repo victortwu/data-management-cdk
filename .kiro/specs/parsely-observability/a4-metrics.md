@@ -31,3 +31,15 @@ Design: `design.md` D8. Names come ONLY from `../parsely-quality-search-mcp/metr
 - No document text, vendor free text, `documentId` or `tenantId` appears as a dimension or metric name.
 - `FieldCorrected` is emitted by `PATCH` only when `originalOutput` exists, only for fields that differ from it (D7).
 - Existing metrics keep their names and values until decision 1 is made.
+
+## Decisions taken at RED review (2026-12-13)
+
+Powertools 2.33.0 verification (executable in `test/unit/qualityMetrics.powertools.test.ts`): the naming note's claim that `Service` comes from `POWERTOOLS_SERVICE_NAME` is false as written. Powertools always adds a lowercase `service` dimension. To emit exactly `Service`+`Environment`, every Parsely `Metrics` instance (including `singleMetric` ones) calls `clearDefaultDimensions()` then `setDefaultDimensions({ Service, Environment })`. Also confirmed: flush at 100 distinct metric names or 100 values of one name, each flush clears request dimensions; metrics with different dimensions need separate flushes; `singleMetric` drops `serviceName`. The note needs a correction PR (its author owns it).
+
+- `Field` enum values: `Type`, `Vendor`, `Date`, `Amount`, `InvoiceNumber`.
+- `DocumentsProcessed` (Parsely namespace) is emitted for failed documents too (`DocumentType=Unknown`) so the parse-failure share is at most 1. It is not emitted for pre-classified uploads or `reclassify`.
+- `FieldCorrected` counts only fields the request changed that now differ from `originalOutput`; re-sends and reverts do not count. Vendor dimension is a configured id or `Other`.
+- `documentId` and `tenantId` appear nowhere in the EMF record, including metadata (stricter than the note, which allows them in metadata; they stay in Logger keys).
+- Alarm and dashboard live in the processing stack. No SNS topic or alarm action is added here.
+- Existing unwrapped legacy `metrics.addMetric` calls in `processing/index.ts` stay as they are (out of scope).
+- Gaps for VERIFY: email multi-document records, SQS double delivery counting, `ModelThrottled` (no throttle path exists), full `cdk diff`.
