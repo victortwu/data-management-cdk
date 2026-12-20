@@ -178,9 +178,12 @@ paths:
         * For a document with no sub-type match, no vendor match or type `unknown`, the code binds
           `null` for `subType`, `vendorName`, and for `typeDate` (type `unknown`) and `vendorDate`
           (no vendor). `typeDate` and `vendorDate` are index sort keys (`ByType`, `ByVendor`).
-          Whether DynamoDB accepts `null` in an index key attribute (it requires the declared key
-          type, `S`) is not verified against DynamoDB. If it rejects the write, that document is
-          counted in `failed` and keeps its previous values.
+        * Verified against DynamoDB (`scripts/check-null-index-keys.ts`): the update fails for every
+          document. The update expression uses `subType` unaliased, a DynamoDB reserved word, so
+          DynamoDB rejects it with `ValidationException` before looking at any value. With that
+          alias fixed, a `null` index key is also rejected (`ValidationException`: type mismatch
+          for index key `typeDate`, expected `S`, actual `NULL`). A failed document is counted in
+          `failed` and keeps its previous values, so today `processed` is always 0.
 
         The Lambda timeout is 60 s and the HTTP API integration limit is 30 s, so a large tenant can
         time out at the gateway while the Lambda keeps running.
