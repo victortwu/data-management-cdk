@@ -174,3 +174,5 @@ describe('selectCorrected [RED]', () => {
     expect(run([])).toEqual([])
   })
 })
+
+export {}

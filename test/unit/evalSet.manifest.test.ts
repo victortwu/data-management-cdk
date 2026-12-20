@@ -208,3 +208,5 @@ describe('validateManifest [RED]', () => {
     expect(r.errors.map((e) => e.line)).toEqual(expect.arrayContaining([1, 2, 3]))
   })
 })
+
+export {}

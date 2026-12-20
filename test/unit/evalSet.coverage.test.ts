@@ -61,3 +61,5 @@ describe('coverage [RED]', () => {
     expect(({} as any).count).toBeUndefined()
   })
 })
+
+export {}
