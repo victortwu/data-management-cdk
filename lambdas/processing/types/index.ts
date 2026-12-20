@@ -61,10 +61,14 @@ export interface ProcessingContext {
   stopReason?: string
 }
 
+/** How the vendor the model returned relates to the tenant's vendor config (design D8). */
+export type VendorMatch = 'Id' | 'Alias' | 'FreeText' | 'None'
+
 /** Attributes stored next to a document's working values (design D1). */
 export interface Observations {
   originalOutput?: OriginalOutput
   processingContext?: ProcessingContext
+  vendorMatch?: VendorMatch
 }
 
 export interface ConfigItem {

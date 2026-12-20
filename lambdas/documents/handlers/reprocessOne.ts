@@ -7,6 +7,7 @@ import { fetchExtractedText } from '../utils/fetchExtractedText'
 import { emitDocumentProcessedEvent } from '../../processing/utils/emitDocumentProcessedEvent'
 import { buildBedrockPrompt } from '../../processing/utils/buildBedrockPrompt'
 import { buildObservations, withoutObservations } from '../../processing/utils/buildObservations'
+import { getVendorConfig } from '../../processing/utils/getVendorConfig'
 import { saveMetadata } from '../../processing/utils/saveMetadata'
 import { createBedrockAdapter } from '../../processing/adapters/bedrock'
 import type { DocumentRecord, DocumentStatus } from '../../processing/types'
@@ -74,6 +75,7 @@ export const reprocessOne = async (
     // 2. Re-run the SAME classification the processing Lambda uses (shared modules):
     //    tenant-scoped system prompt + the Bedrock adapter (Nova Lite).
     const systemPrompt = await buildBedrockPrompt(tenantId, ddb)
+    const vendors = await getVendorConfig(tenantId, ddb)
     const analyzeStart = Date.now()
     const analysis = await llm.analyze(extractedText, systemPrompt)
     const latencyMs = Date.now() - analyzeStart
@@ -106,7 +108,7 @@ export const reprocessOne = async (
       tags: [analysis.documentType, analysis.subType, analysis.vendorName].filter(
         Boolean,
       ) as string[],
-      ...buildObservations({ analysis, reviewReason, systemPrompt, extractedText, modelId: llm.modelId, latencyMs }),
+      ...buildObservations({ analysis, reviewReason, systemPrompt, extractedText, modelId: llm.modelId, latencyMs, vendors }),
     }
     await saveMetadata(tenantId, updated, ddb)
 
