@@ -630,6 +630,28 @@ components:
         version:
           type: integer
           description: Managed by PATCH when the client sends `version`. Absent on documents never edited with a version.
+        originalOutput:
+          type: object
+          readOnly: true
+          description: >-
+            The classification model's output as returned, kept separate from the working values
+            above. Written by processing and by single-document `reclassify` (which replaces it).
+            PATCH cannot change it. Absent on documents classified before this field existed, on
+            pre-classified uploads and on `processing_error` records.
+          required: [documentType, confidence, capturedAt]
+          properties:
+            documentType: { type: string }
+            subType: { type: string }
+            vendorName: { type: string }
+            documentDate: { type: string }
+            contactName: { type: string }
+            amounts:
+              $ref: '#/components/schemas/Amounts'
+            description: { type: string }
+            confidence: { type: string, enum: [high, medium, low] }
+            flagReason: { type: string }
+            reviewReason: { type: string, description: Set when the document needs review. }
+            capturedAt: { type: string, format: date-time, description: When the output was stored. }
         typeDate: { type: string, description: 'Index sort key `{documentType}#{documentDate}`.' }
         vendorDate: { type: string, description: 'Index sort key `{vendorName}#{documentDate}`.' }
         statusDate: { type: string, description: 'Index sort key `{status}#{timestamp}`.' }

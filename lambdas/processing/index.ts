@@ -14,6 +14,7 @@ import { extractTextWithTextract } from './utils/extractTextWithTextract'
 import { createLlmAdapter } from './adapters'
 import { buildBedrockPrompt } from './utils/buildBedrockPrompt'
 import { getFileFromS3 } from './utils/getFileFromS3'
+import { buildObservations } from './utils/buildObservations'
 import { saveMetadata } from './utils/saveMetadata'
 import { persistPreClassifiedUris } from './utils/persistPreClassifiedUris'
 import { emitDocumentProcessedEvent } from './utils/emitDocumentProcessedEvent'
@@ -141,6 +142,7 @@ const processDocument = async (
     confidence: analysis.confidence,
     tags: [analysis.documentType, analysis.subType, analysis.vendorName].filter(Boolean) as string[],
     sourceEmailId,
+    ...buildObservations({ analysis, reviewReason }),
   }
 
   await saveMetadata(tenantId, metadata, ddb)
