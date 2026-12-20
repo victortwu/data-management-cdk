@@ -38,13 +38,15 @@ This is the source document for the Parsely epics and issues. Epics and issues a
 | ID | Requirement | Issue |
 |---|---|---|
 | PRS-OBS-1 | Store the original model output on each document next to the working values. A `PATCH` correction changes working values only. Older documents are excluded from rates. Item size stays under the 400 KB limit. | A1 |
-| PRS-OBS-2 | Record per document: model id, prompt version (hash), input length, whether input was truncated, whether output parsed, latency. | A2 |
+| PRS-OBS-2 | Record per document: model id, prompt version (hash), input length, whether input was truncated, whether output parsed, latency, and `stopReason` (the model's reported stop reason for the classification call; null or absent if the provider gives none). `stopReason` is additive and optional, stored with the observation data only. The `DocumentProcessed` event and its consumers do not change. | A2 |
 | PRS-OBS-3 | Record whether the returned vendor matched a configured vendor id, matched an alias, or was free text. Observation only: the stored vendor value does not change. | A3 |
 | PRS-OBS-4 | Emit metrics: parse failures, low-confidence share, needs_review share, unknown-type share, unmatched-vendor share, correction rate by field and vendor, truncation rate. Alarm on parse-failure spikes. No document text in metrics. | A4 |
 | PRS-OBS-5 | A labeled eval set (type, vendor, date, amount, invoice number) built from corrected documents, kept outside the public repo, with the format documented. | A5 |
 | PRS-OBS-6 | An end-to-end eval runner that exercises the real path through to the emitted event, runs against Beta only, and prints per-field, per-vendor and per-type accuracy. | A6 |
 | PRS-OBS-7 | A review report after 2 to 4 weeks of data with a recommendation, which may be "no change". Follow-up issues are filed only from it. | A7 |
 | PRS-OBS-8 | Determine whether keyword reprocess writes null index sort keys and whether DynamoDB rejects them. File a bug if documents are dropped from indexes. | A8 |
+
+**Decision (2026-12-20): add `stopReason` to PRS-OBS-2.** Victor approved. It lets the review tell whether the 512-token output cap is ever hit, which shows as a max-tokens or length-type stop reason. The exact value the model provider returns for a cap hit must be confirmed against the provider response, not assumed.
 
 Held back until PRS-OBS-7 decides: resolving vendor to a configured id in code, reconciling or removing the keyword reprocess classifier, per-vendor few-shot examples, model comparison.
 
@@ -113,7 +115,7 @@ An earlier draft (`mcp-server.md`, 2026-06-29) proposed a standalone stack with 
 
 ## 9. Open questions
 
-1. Are the 12,000-character input cap or the 512-token output cap ever reached? (PRS-OBS-2 answers it.)
+1. Are the 12,000-character input cap or the 512-token output cap ever reached? (PRS-OBS-2 answers it. Updated 2026-12-20: input truncation is recorded directly. The output cap is detected through `stopReason`; the max-tokens value must be confirmed against the provider response. Stays open until data is reviewed under PRS-OBS-7.)
 2. Expected document volume per tenant, which decides whether a managed search engine is justified (PRS-SRCH-6).
 3. Resolved 2026-12-09: both token types are supported (see the decision in section 5.3). Open only: whether a desktop client ever needs the authorization-code flow.
 
