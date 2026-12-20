@@ -25,3 +25,11 @@ Design: `design.md` D7, D9. Depends on A1 (corrections are detected by comparing
 ## Out of scope
 
 Obtaining or committing real documents. Labeling by hand. The runner (A6).
+
+## Decisions taken at RED review (2026-12-13)
+
+- Paths: `scripts/eval/{manifest,selectCorrected,coverage,export-labeled-set}.ts`, `docs/eval-set.md`, `test/fixtures/eval-sample/`.
+- An empty manifest is invalid. A zero-document export writes an empty manifest without validating it.
+- A document missing a working label is skipped, never defaulted. The raw tenant id never appears in the output; `tenantAlias` replaces it.
+- Exporter takes an injected `readOriginal` so no S3 client is built in the tool. `docs/eval-set.md` must name every manifest field, `PARSELY_EVAL_SET_DIR` and `evals/private`.
+- Open: `tsconfig.json` has no `include`, so `tsc` also compiles `scripts/`. Check in VERIFY (standalone tsc is already broken, #5).
