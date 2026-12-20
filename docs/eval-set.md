@@ -41,3 +41,23 @@ PARSELY_EVAL_SET_DIR=<private dir> node /tmp/eval-coverage.js
 ```
 
 `validateManifest` in `scripts/eval/manifest.ts` checks a manifest. Re-running the export rewrites the manifest and removes files no longer listed. The directory is created `0700` and files `0600`; an existing directory is reused only when it is empty or already holds a `manifest.jsonl`, and `files/` must be a plain directory. The alias must differ from the tenant id. A document is exported only when its working values form a complete label (a real `YYYY-MM-DD` date); a stored model output with no amounts equals an empty list.
+
+## Eval runner
+
+`npm run eval:parsely -- --set <dir> [--out report.json]` runs each manifest entry through the real processing handler and scores the `DocumentProcessed` event it emits. It bundles `scripts/eval/run.ts` with esbuild first.
+
+What is real: `getFileFromS3` input, `buildBedrockPrompt` over the Beta config table, the configured LLM adapter, `saveMetadata` and `emitDocumentProcessedEvent`. What is substituted: the AWS clients for S3, DynamoDB and EventBridge are in-memory stubs, so nothing is written and the emitted event is captured and scored. Each run uses a unique scratch tenant id starting with `eval-scratch-`. The config table stub returns no rows, so the prompt is built from the default types and no vendor list.
+
+Beta only. The runner refuses unless all of these hold, and it reads the resolved names, not the AWS profile:
+
+| Variable | Required value |
+|---|---|
+| `PARSELY_STAGE` | exactly `Beta` |
+| `DOCUMENT_TABLE` | contains `Beta`, does not contain `prod` (any case) |
+| `CONFIG_TABLE` | contains `Beta`, does not contain `prod` (any case) |
+
+The adapter settings (`LLM_PROVIDER`, `LLM_MODEL_ID`, ...) are the ones the handler already reads. `LLM_MODEL_ID` is recorded in the report as `modelId` when set. A real model run needs Beta AWS credentials and the private set, and is an operator step.
+
+Scoring compares `documentType`, `vendorName`, `documentDate`, `amounts` and `invoiceNumber` with normalization (trimmed, case-insensitive strings; ISO dates; amounts as numbers after removing `$` and `,`). Fields without a label are not scored, and `invoiceNumber` is scored only when the event carries it. An `unknown` document type and a processing error count as incorrect and are listed under `failures`.
+
+The JSON report has `schemaVersion`, `run`, `overall`, `fields`, `vendors`, `documentTypes` and `failures`. Compare two reports by `schemaVersion` and field names. A summary is also printed. Known gap: `promptHash` is not recorded until the A2 processing context exists on this stack.
