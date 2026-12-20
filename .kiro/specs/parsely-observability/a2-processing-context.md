@@ -39,3 +39,13 @@ Implementation constraints (so the red tests are stable):
 ## Out of scope
 
 Output-token cap / stop reason (PRD change needed, see `design.md` known gaps). Metrics (A4).
+
+## Decisions taken at RED review (2026-12-13)
+
+- `MAX_INPUT_CHARS` lives in `lambdas/processing/adapters/constants.ts`; `promptHash` in `lambdas/processing/utils/promptHash.ts`.
+- A model reply of `{}` or empty content counts as parsed (`outputParsed:true`); only "no JSON object found" is `false`.
+- Non-finite or negative `latencyMs` and an empty `modelId` are omitted; `latencyMs: 0` is kept.
+- On reclassify, if observations fail the stale `processingContext` is removed (same rule as A1).
+- Implementer note: `ollama.ts:20` and `openai.ts:21` fail type-check today (`TS18046`, part of #5). Fix their `response.json()` typing with a minimal cast since the files are being touched; this is needed for the fetch adapter test to compile.
+- `analyzeWithBedrock.ts` repeats the 12000 literal but is unused by the pipeline; leave it (out of scope) unless the reviewers show it is live.
+- Known gaps: email body-plus-attachment, double delivery.
