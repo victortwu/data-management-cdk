@@ -35,6 +35,6 @@ export const buildObservations = (input: ObservationInput): Observations  // nev
 ## Known gaps (flagged, not fixed here)
 
 - `parseJsonResponse` throws on malformed JSON, which lands the document in the `processing_error` path with no analysis. `outputParsed` therefore records `false` only for the "no JSON object found" case. Counting thrown parse errors is a metrics concern (A4) and uses the existing `DocumentsFailed` path.
-- Whether the 512-token output cap is hit is not in PRS-OBS-2's field list. It needs the model's stop reason. Recording it is a PRD change (PRD open question 1). Raised to Victor; not implemented.
+- Whether the 512-token output cap is hit is now recorded as `processingContext.stopReason` (PRS-OBS-2, PRD decision 2026-12-20, A2). A cap hit shows as `max_tokens` on Nova Lite (confirmed against the real response). Whether it ever happens stays open until data is reviewed under PRS-OBS-7.
 - The existing metrics instance uses namespace `DataManager`, service `data-manager` and metrics `DocumentsProcessed`, `DocumentsFailed`, `ProcessingLatency`. The naming note says namespace `Parsely`. Switching namespaces orphans current dashboards and alarms; the note's section 8 requires run-both-then-move. A4 must decide this explicitly.
 - The prompt hash covers the system prompt only. The fixed user-message wrapper in the adapters is not part of it.
