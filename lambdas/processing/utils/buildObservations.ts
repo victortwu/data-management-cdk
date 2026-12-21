@@ -36,6 +36,10 @@ const MODEL_FIELDS = [
   'flagReason',
 ] as const
 
+const MAX_STOP_REASON_CHARS = 64
+
+const isStopReason = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= MAX_STOP_REASON_CHARS
+
 const buildProcessingContext = ({
   analysis,
   systemPrompt,
@@ -51,6 +55,7 @@ const buildProcessingContext = ({
     inputTruncated: hasText ? extractedText.length > MAX_INPUT_CHARS : undefined,
     outputParsed: typeof analysis.parsed === 'boolean' ? analysis.parsed : undefined,
     latencyMs: typeof latencyMs === 'number' && Number.isFinite(latencyMs) && latencyMs >= 0 ? latencyMs : undefined,
+    stopReason: isStopReason(analysis.stopReason) ? analysis.stopReason : undefined,
   }
   return Object.values(context).some((v) => v !== undefined) ? context : undefined
 }

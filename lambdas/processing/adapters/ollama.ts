@@ -1,6 +1,6 @@
 import type { LlmAdapter } from './types'
 import { MAX_INPUT_CHARS } from './constants'
-import { parseJsonResponse } from './parseJsonResponse'
+import { parseJsonResponse, withStopReason } from './parseJsonResponse'
 
 export const createOllamaAdapter = (endpoint: string, model: string): LlmAdapter => ({
   modelId: model,
@@ -18,7 +18,7 @@ export const createOllamaAdapter = (endpoint: string, model: string): LlmAdapter
       }),
     })
 
-    const data = (await response.json()) as { message?: { content?: string } }
-    return parseJsonResponse(data.message?.content ?? '{}')
+    const data = (await response.json()) as { message?: { content?: string }; done_reason?: string }
+    return withStopReason(parseJsonResponse(data.message?.content ?? '{}'), data.done_reason)
   },
 })

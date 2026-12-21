@@ -668,6 +668,7 @@ components:
             inputTruncated: { type: boolean, description: True when the text was longer than the input cap and was cut. }
             outputParsed: { type: boolean, description: False when the model reply contained no JSON object. }
             latencyMs: { type: integer, description: Wall-clock milliseconds of the model call. }
+            stopReason: { type: string, description: 'Why the model stopped, as the provider reports it (for example `end_turn`, or `max_tokens` when the output cap was hit). Omitted when the provider reports none.' }
         typeDate: { type: string, description: 'Index sort key `{documentType}#{documentDate}`.' }
         vendorDate: { type: string, description: 'Index sort key `{vendorName}#{documentDate}`.' }
         statusDate: { type: string, description: 'Index sort key `{status}#{timestamp}`.' }

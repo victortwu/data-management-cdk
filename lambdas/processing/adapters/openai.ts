@@ -1,6 +1,6 @@
 import type { LlmAdapter } from './types'
 import { MAX_INPUT_CHARS } from './constants'
-import { parseJsonResponse } from './parseJsonResponse'
+import { parseJsonResponse, withStopReason } from './parseJsonResponse'
 
 export const createOpenAiAdapter = (endpoint: string, apiKey: string, model: string): LlmAdapter => ({
   modelId: model,
@@ -19,7 +19,7 @@ export const createOpenAiAdapter = (endpoint: string, apiKey: string, model: str
       }),
     })
 
-    const data = (await response.json()) as { choices?: { message?: { content?: string } }[] }
-    return parseJsonResponse(data.choices?.[0]?.message?.content ?? '{}')
+    const data = (await response.json()) as { choices?: { message?: { content?: string }; finish_reason?: string }[] }
+    return withStopReason(parseJsonResponse(data.choices?.[0]?.message?.content ?? '{}'), data.choices?.[0]?.finish_reason)
   },
 })
