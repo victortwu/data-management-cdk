@@ -109,6 +109,17 @@ describe('correction detection', () => {
   })
 })
 
+describe('manifest dates that are not even well-formed months or days', () => {
+  it.each(['2026-13-01', '2026-00-10', '2026-01-00', '2026-01-32'])('%s is rejected without throwing', (date) => {
+    expect(selectCorrected([doc('d1', { documentDate: date })], T)).toEqual([])
+    const line = JSON.stringify({
+      id: 'd1', file: 'files/d1.pdf', tenantAlias: 'a', labeledAt: '2026-01-05T00:00:00.000Z',
+      labels: { documentType: 'financial', vendorName: 'v', documentDate: date, amounts: [] },
+    })
+    expect(validateManifest([line], { baseDir: tmp, fileExists: () => true }).ok).toBe(false)
+  })
+})
+
 describe('manifest calendar dates', () => {
   const line = (date: string) =>
     JSON.stringify({
@@ -144,6 +155,33 @@ describe('private output', () => {
     ddbMock.on(QueryCommand).resolves({ Items: [] })
     await run()
     expect(fs.readdirSync(path.join(tmp, 'out', 'files'))).toEqual([])
+  })
+
+  it('refuses a files directory that is a symlink, and deletes nothing through it', async () => {
+    const out = path.join(tmp, 'out')
+    const elsewhere = path.join(tmp, 'elsewhere')
+    fs.mkdirSync(out)
+    fs.writeFileSync(path.join(out, 'manifest.jsonl'), '')
+    fs.mkdirSync(elsewhere)
+    fs.writeFileSync(path.join(elsewhere, 'keep.txt'), 'x')
+    fs.symlinkSync(elsewhere, path.join(out, 'files'))
+    await expect(run()).rejects.toThrow(/files/i)
+    expect(fs.readdirSync(elsewhere)).toEqual(['keep.txt'])
+  })
+
+  it('does not crash on a subdirectory inside files/', async () => {
+    await run()
+    fs.mkdirSync(path.join(tmp, 'out', 'files', 'sub'))
+    await expect(run()).resolves.toMatchObject({ written: 0 })
+  })
+
+  it('refuses a non-empty directory that is not an eval set, and leaves its mode and contents alone', async () => {
+    const out = path.join(tmp, 'out')
+    fs.mkdirSync(out, { mode: 0o755 })
+    fs.writeFileSync(path.join(out, 'notes.txt'), 'mine')
+    await expect(run()).rejects.toThrow(/not an eval set|not empty/i)
+    expect(fs.readdirSync(out)).toEqual(['notes.txt'])
+    expect(fs.statSync(out).mode & 0o777).toBe(0o755)
   })
 
   it('refuses a tenant alias equal to the tenant id', async () => {
