@@ -1,0 +1,2 @@
+SYNTHETIC SAMPLE - invented content, not a real document.
+Acme Supplies invoice. Total due: $100.00. Date 2026-01-05.

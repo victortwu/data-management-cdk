@@ -1,0 +1,4 @@
+{"id":"sample-001","file":"files/doc-001.txt","labels":{"documentType":"financial","vendorName":"Acme Supplies","documentDate":"2026-01-05","amounts":["$100.00"],"invoiceNumber":"INV-0001"},"tenantAlias":"sample-tenant","labeledAt":"2026-03-01T00:00:00.000Z"}
+{"id":"sample-002","file":"files/doc-002.txt","labels":{"documentType":"financial","vendorName":"Acme Supplies","documentDate":"2026-01-19","amounts":["$250.50"]},"tenantAlias":"sample-tenant","labeledAt":"2026-03-01T00:00:00.000Z"}
+{"id":"sample-003","file":"files/doc-003.txt","labels":{"documentType":"utility","vendorName":"Globex Utilities","documentDate":"2026-02-01","amounts":["$75.00"]},"tenantAlias":"sample-tenant","labeledAt":"2026-03-01T00:00:00.000Z"}
+{"id":"sample-004","file":"files/doc-004.txt","labels":{"documentType":"financial","vendorName":"Acme Supplies","documentDate":"2026-02-10","amounts":["$12.00"]},"tenantAlias":"sample-tenant","labeledAt":"2026-03-01T00:00:00.000Z"}

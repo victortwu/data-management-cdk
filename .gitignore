@@ -9,3 +9,6 @@ cdk.out
 # identifiers). The SANITIZED fixture PDFs under test/integration/fixtures/ ARE
 # committed (deterministic eval inputs); the raw .eml sources are not.
 data/raw-emails/
+
+# Private eval set (PRS-OBS-5): real documents and labels never live in the repo.
+evals/private/

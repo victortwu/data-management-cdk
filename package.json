@@ -9,6 +9,7 @@
     "watch": "tsc -w",
     "test": "jest",
     "test:unit": "jest --config jest.config.js",
+    "eval:parsely": "esbuild scripts/eval/run.ts --bundle --platform=node --log-level=warning --outfile=/tmp/parsely-eval-run.js && node /tmp/parsely-eval-run.js",
     "cdk": "cdk"
   },
   "devDependencies": {
