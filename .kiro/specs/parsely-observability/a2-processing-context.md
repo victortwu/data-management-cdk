@@ -28,7 +28,7 @@ Implementation constraints (so the red tests are stable):
 
 ## stopReason (PRS-OBS-2)
 
-Real provider values (recorded 2026-12-20, Beta account 653102291240, us-west-2, `us.amazon.nova-lite-v1:0`, `InvokeModel` with the adapter's request shape, throwaway prompts):
+Real provider values (recorded 2026-12-20, Beta account, us-west-2, `us.amazon.nova-lite-v1:0`, `InvokeModel` with the adapter's request shape, throwaway prompts):
 
 - Raw response shape (content omitted): `{ "output": { "message": { "content": [ { "text": … } ], "role": "assistant" } }, "stopReason": <string>, "usage": { inputTokens, outputTokens, totalTokens, cacheReadInputTokenCount, cacheWriteInputTokenCount } }`
 - Field: top-level `stopReason` (camelCase), a sibling of `output`. The adapter reads `responseBody.output.message.content[0].text` today and ignores `stopReason`.
