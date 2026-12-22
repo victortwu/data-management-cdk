@@ -185,3 +185,28 @@ describe('processing handler: failed observations are counted, never fail the do
     expect(emf.sum('DocumentsFailed', { service: 'data-manager' }, 'DataManager')).toBe(0)
   })
 })
+
+describe('processing handler: the Put rejects the observations', () => {
+  const validation = () => Object.assign(new Error('Item size has exceeded the maximum'), { name: 'ValidationException' })
+
+  it('saves the document without them, emits the event and counts one ObservabilityWriteFailed', async () => {
+    mockAnalyze.mockResolvedValue({ ...okAnalysis })
+    ddbMock.on(PutCommand).rejectsOnce(validation()).resolves({})
+    await run()
+    expect(items()).toHaveLength(2)
+    expect(items()[1].originalOutput).toBeUndefined()
+    expect(items()[1].status).toBe('processed')
+    expect(ebMock.commandCalls(PutEventsCommand)).toHaveLength(1)
+    expect(emf.total('ObservabilityWriteFailed', ROLL)).toBe(1)
+    expect(stageValues()).toEqual(['Observations'])
+  })
+
+  it('counts the document as processed even when the save fails (count before save, a2 decision)', async () => {
+    mockAnalyze.mockResolvedValue({ ...okAnalysis })
+    ddbMock.on(PutCommand).rejectsOnce(new Error('ddb down')).resolves({})
+    await run()
+    expect(emf.total('DocumentsProcessed', ROLL)).toBe(1)
+    expect(emf.total('ObservabilityWriteFailed', ROLL)).toBe(0)
+  })
+})
+
