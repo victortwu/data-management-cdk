@@ -30,3 +30,14 @@ The OpenAPI note update (deliverable 4) depends on running the probe against Bet
 - Only a `ValidationException` from the null update counts as `rejected`. Any other error (AccessDenied, throttling) is not evidence about key types: the runner cleans up and rethrows. The red test that classifies every error as `rejected` is to be changed accordingly (QE sign-off in VERIFY).
 - A partial index hit counts as `accepted-dropped-from-index`.
 - A real run must retry the index queries (GSIs are eventually consistent) before concluding "dropped".
+
+## Result (Beta, 2026-12-21, account 653102291240, table `Beta-DataMgmtProcessingStack-DocumentMetadata...`)
+
+Two defects, both verified against real DynamoDB with scratch row `A8-PROBE-*` under tenant `a8-probe-scratch` (row deleted, tenant query count 0 afterwards):
+
+1. The keyword reprocess `UpdateExpression` uses `subType` unescaped. First probe run with the handler's exact expression: `ValidationException: Invalid UpdateExpression: Attribute name is a reserved keyword; reserved keyword: subType`. Every document in every call fails and is counted in `failed`.
+2. With `subType` escaped (`#st`), the null index keys are rejected: `ValidationException: One or more parameter values were invalid: Type mismatch for Index Key typeDate Expected: S Actual: NULL IndexName: ByType`. Verdict `rejected`.
+
+The probe now escapes `subType` so it answers the null-key question. Characterization tests pin the current (broken) handler bindings. Not fixed here (A8 is verification only).
+
+Draft bug issue (filing is Victor's call): "POST /documents/reprocess never succeeds: reserved word subType, then null index keys". Fix sketch: alias `#st`; build `SET`/`REMOVE` per field so unmatched `typeDate`/`vendorDate`/`subType`/`vendorName` are REMOVEd instead of bound to null; surface the per-document error instead of a silent `failed` count. Red test: the handler test with a stub that rejects reserved words and null index keys.
