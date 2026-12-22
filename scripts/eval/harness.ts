@@ -6,13 +6,17 @@ import { AwsClientStub, mockClient } from 'aws-sdk-client-mock'
 import { S3Client, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3'
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb'
 import { EventBridgeClient, PutEventsCommand } from '@aws-sdk/client-eventbridge'
+import { PROCESSING_ERROR_PREFIX } from '../../lambdas/processing/constants'
+import { detectFileType } from '../../lambdas/processing/utils/detectFileType'
 import { assertBetaTarget, TargetEnv } from './guard'
 import type { ManifestEntry } from './manifest'
 import { buildReport, Report, RunMeta } from './report'
 import { EventDetail, RunResult, Score, scoreRun } from './score'
 
 export const SCRATCH_TENANT_PREFIX = 'eval-scratch-'
-const ERROR_PREFIX = 'processing_error: '
+/** Only these run without OCR. PDFs and images need Textract, and an email makes one event per part. */
+const RUNNABLE_TYPES = ['text', 'csv', 'excel']
+const MAX_ERROR_CHARS = 200
 
 export interface RunEvalOptions {
   entries: ManifestEntry[]
@@ -35,9 +39,13 @@ type Handler = (event: SQSEvent, context: Context, cb: () => void) => Promise<vo
 
 const readInside = (baseDir: string, file: string): Buffer => {
   const abs = path.resolve(baseDir, file)
-  if (path.relative(path.resolve(baseDir), abs).startsWith('..')) throw new Error(`file escapes the set directory: ${file}`)
+  const rel = path.relative(path.resolve(baseDir), abs)
+  if (rel === '..' || rel.startsWith(`..${path.sep}`)) throw new Error(`file escapes the set directory: ${file}`)
   return fs.readFileSync(abs)
 }
+
+/** A model error can quote document text, so a report carries only the start of it. */
+const clip = (message: string): string => (message.length > MAX_ERROR_CHARS ? `${message.slice(0, MAX_ERROR_CHARS)}...` : message)
 
 const sqsEvent = (key: string): SQSEvent =>
   ({
@@ -53,6 +61,9 @@ interface Mocks {
 /** Runs one entry through the real handler and reads back what it emitted or saved. */
 const runEntry = async (handler: Handler, mocks: Mocks, tenantId: string, entry: ManifestEntry, baseDir: string): Promise<RunResult> => {
   try {
+    if (!RUNNABLE_TYPES.includes(detectFileType(entry.file))) {
+      throw new Error(`unsupported file type for the runner (needs OCR or is an email): ${path.extname(entry.file)}`)
+    }
     const bytes = readInside(baseDir, entry.file)
     mocks.s3.on(GetObjectCommand).resolves({
       Body: { transformToByteArray: async () => bytes } as never,
@@ -67,10 +78,10 @@ const runEntry = async (handler: Handler, mocks: Mocks, tenantId: string, entry:
     const failed = mocks.ddb
       .commandCalls(PutCommand)
       .map((c) => String(c.args[0].input.Item?.reviewReason))
-      .find((reason) => reason.startsWith(ERROR_PREFIX))
-    return failed ? { id: entry.id, error: failed.slice(ERROR_PREFIX.length) } : { id: entry.id }
+      .find((reason) => reason.startsWith(PROCESSING_ERROR_PREFIX))
+    return failed ? { id: entry.id, error: clip(failed.slice(PROCESSING_ERROR_PREFIX.length)) } : { id: entry.id }
   } catch (err) {
-    return { id: entry.id, error: (err as Error).message }
+    return { id: entry.id, error: clip((err as Error).message) }
   }
 }
 

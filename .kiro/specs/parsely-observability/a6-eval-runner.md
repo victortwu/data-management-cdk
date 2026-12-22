@@ -30,3 +30,12 @@ A real run needs Beta credentials and the private set. It is an operator step, n
 - The scorer compares normalized strings only; it does not resolve vendor slugs through config (the event carries what the model returned, which is the thing being measured). Revisit only if A7 shows slug/label noise.
 - Expected `documentType: 'unknown'` still counts as wrong when the event says unknown. Duplicate result ids: first wins. `invoiceNumber` is scored only if the event Detail has the key.
 - The harness installs its own `aws-sdk-client-mock` stubs (dev dependency). It sets `DOCUMENT_TABLE` and `CONFIG_TABLE` before importing the handler. The CLI's Beta environment contract (variable names) is fixed by the implementer and documented in `docs/eval-set.md`; a full CLI pass test is added in VERIFY.
+
+## Review decisions (2026-12-21)
+
+- The runner stubs only S3, DynamoDB and EventBridge, so it cannot run OCR. PDF, image and email entries are reported as `unsupported` errors, not scored. Text and CSV entries run.
+- The config table stub returns no rows (no `--config` file yet): the prompt has default types and no vendor list. The report records `run.config`. Reading the Beta config table read-only, or taking a `--config items.json`, is a follow-up if A7 needs vendor accuracy.
+- `invoiceNumber` is never scored today because the event does not carry it.
+- Added `--limit N`, a pre-run line (entry count and model), and exit code 1 when every entry errored. No concurrency: entries run one at a time.
+- Errors in the report are cut to 200 characters. `run.setDir` shows the directory name only.
+- Open: the guard checks the self-declared stage and table names, not the AWS account. The operator must use Beta credentials.

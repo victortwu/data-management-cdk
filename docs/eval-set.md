@@ -44,9 +44,9 @@ PARSELY_EVAL_SET_DIR=<private dir> node /tmp/eval-coverage.js
 
 ## Eval runner
 
-`npm run eval:parsely -- --set <dir> [--out report.json]` runs each manifest entry through the real processing handler and scores the `DocumentProcessed` event it emits. It bundles `scripts/eval/run.ts` with esbuild first.
+`npm run eval:parsely -- --set <dir> [--out report.json]` runs each manifest entry through the real processing handler and scores the `DocumentProcessed` event it emits. It bundles `scripts/eval/run.ts` with esbuild first. `--limit N` runs only the first N entries; each entry is one real model call. The exit code is 1 when every entry errored.
 
-What is real: `getFileFromS3` input, `buildBedrockPrompt` over the Beta config table, the configured LLM adapter, `saveMetadata` and `emitDocumentProcessedEvent`. What is substituted: the AWS clients for S3, DynamoDB and EventBridge are in-memory stubs, so nothing is written and the emitted event is captured and scored. Each run uses a unique scratch tenant id starting with `eval-scratch-`. The config table stub returns no rows, so the prompt is built from the default types and no vendor list.
+What is real: `getFileFromS3` input, `buildBedrockPrompt` over the Beta config table, the configured LLM adapter, `saveMetadata` and `emitDocumentProcessedEvent`. What is substituted: the AWS clients for S3, DynamoDB and EventBridge are in-memory stubs, so nothing is written and the emitted event is captured and scored. Each run uses a unique scratch tenant id starting with `eval-scratch-`. The config table stub returns no rows, so the prompt is built from the default types and no vendor list, which differs from a tenant's production prompt. The report records this as `run.config`, so vendor accuracy measures the model without a vendor list.
 
 Beta only. The runner refuses unless all of these hold, and it reads the resolved names, not the AWS profile:
 
@@ -58,6 +58,8 @@ Beta only. The runner refuses unless all of these hold, and it reads the resolve
 
 The adapter settings (`LLM_PROVIDER`, `LLM_MODEL_ID`, ...) are the ones the handler already reads. `LLM_MODEL_ID` is recorded in the report as `modelId` when set. A real model run needs Beta AWS credentials and the private set, and is an operator step.
 
-Scoring compares `documentType`, `vendorName`, `documentDate`, `amounts` and `invoiceNumber` with normalization (trimmed, case-insensitive strings; ISO dates; amounts as numbers after removing `$` and `,`). Fields without a label are not scored, and `invoiceNumber` is scored only when the event carries it. An `unknown` document type and a processing error count as incorrect and are listed under `failures`.
+Only text, CSV and spreadsheet-text entries run. PDF, image and email entries need OCR or produce several events, so they are reported as unsupported errors instead of being scored as wrong.
+
+Scoring compares `documentType`, `vendorName`, `documentDate`, `amounts` and `invoiceNumber` with normalization (trimmed, case-insensitive strings; ISO dates; amounts as numbers after removing `$` and `,`). Fields without a label are not scored, and `invoiceNumber` is scored only when the event carries it (the `DocumentProcessed` event has no `invoiceNumber` today, so it is never scored). An `unknown` document type and a processing error count as incorrect and are listed under `failures`.
 
 The JSON report has `schemaVersion`, `run`, `overall`, `fields`, `vendors`, `documentTypes` and `failures`. Compare two reports by `schemaVersion` and field names. A summary is also printed. Known gap: `promptHash` is not recorded until the A2 processing context exists on this stack.

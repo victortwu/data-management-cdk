@@ -5,7 +5,7 @@ import { validateManifest } from './manifest'
 import { runEval } from './harness'
 import { formatSummary } from './report'
 
-const USAGE = `Usage: npm run eval:parsely -- --set <dir> [--out report.json]
+const USAGE = `Usage: npm run eval:parsely -- --set <dir> [--out report.json] [--limit N]
 
 Runs every manifest entry in <dir> through the real processing handler against the Beta
 stack and scores the emitted DocumentProcessed events. Beta only.
@@ -13,6 +13,7 @@ stack and scores the emitted DocumentProcessed events. Beta only.
 Options:
   --set <dir>    Eval set directory (manifest.jsonl and files/). Required.
   --out <file>   Write the JSON report to this file.
+  --limit <N>    Run only the first N entries (each entry is one real model call).
   --help         Show this message.
 
 Environment (all required for a run):
@@ -27,7 +28,7 @@ const fail = (message: string): never => {
 }
 
 const main = async (): Promise<void> => {
-  const { values } = parseArgs({ options: { set: { type: 'string' }, out: { type: 'string' }, help: { type: 'boolean' } } })
+  const { values } = parseArgs({ options: { set: { type: 'string' }, out: { type: 'string' }, limit: { type: 'string' }, help: { type: 'boolean' } } })
   if (values.help) return console.log(USAGE)
   if (!values.set) return fail('Missing --set')
   const setDir = path.resolve(values.set)
@@ -36,8 +37,13 @@ const main = async (): Promise<void> => {
   const manifest = validateManifest(fs.readFileSync(path.join(setDir, 'manifest.jsonl'), 'utf8'), { baseDir: setDir })
   if (!manifest.ok) return fail(`Invalid manifest:\n${manifest.errors.map((e) => `line ${e.line}: ${e.message}`).join('\n')}`)
 
+  const limit = values.limit === undefined ? manifest.entries.length : Number(values.limit)
+  if (!Number.isInteger(limit) || limit < 1) return fail('--limit must be a positive integer')
+  const entries = manifest.entries.slice(0, limit)
+  console.log(`Running ${entries.length} of ${manifest.entries.length} entries with model ${process.env.LLM_MODEL_ID ?? 'default'}`)
+
   const { report } = await runEval({
-    entries: manifest.entries,
+    entries,
     baseDir: setDir,
     target: {
       stage: process.env.PARSELY_STAGE,
@@ -45,10 +51,17 @@ const main = async (): Promise<void> => {
       configTable: process.env.CONFIG_TABLE,
       profile: process.env.AWS_PROFILE,
     },
-    meta: { setDir, startedAt: new Date().toISOString(), modelId: process.env.LLM_MODEL_ID },
+    meta: {
+      setDir: path.basename(setDir),
+      startedAt: new Date().toISOString(),
+      modelId: process.env.LLM_MODEL_ID,
+      config: 'default types only, no tenant vendor list',
+    },
   })
   if (values.out) fs.writeFileSync(values.out, `${JSON.stringify(report, null, 2)}\n`)
   console.log(formatSummary(report))
+  // A run where every entry errored (credentials, throttling) measured nothing.
+  if (report.failures.filter((f) => f.reason === 'error').length === entries.length) process.exitCode = 1
 }
 
 main().catch((error: Error) => {

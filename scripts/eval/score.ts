@@ -117,7 +117,12 @@ export const scoreRun = (expected: ManifestEntry[], results: RunResult[]): Score
     const result = byId.get(entry.id)
     const detail = result?.error === undefined && result?.detail?.documentId === entry.id ? result.detail : undefined
     const outcomes = outcomesFor(entry, detail)
-    if (outcomes.length === 0) continue
+    if (outcomes.length === 0) {
+      // Nothing to score, but an error or a missing event must not vanish from the report.
+      const lost = failureFor(entry.id, outcomes, result, detail)
+      if (lost) score.failures.push(lost)
+      continue
+    }
 
     bump(score.overall, outcomes)
     for (const o of outcomes) bumpKey(score.fields, o.field, [o])

@@ -30,7 +30,7 @@ export const buildReport = (score: Score, meta: RunMeta = {}): Report => ({
   failures: score.failures,
 })
 
-const percent = (t: Tally): string => `${(t.accuracy * 100).toFixed(1)}% (${t.correct}/${t.n})`
+const percent = (t: Tally): string => (t.n === 0 ? 'n/a' : `${(t.accuracy * 100).toFixed(1)}% (${t.correct}/${t.n})`)
 
 const table = (title: string, tallies: Record<string, Tally>): string[] => [
   `${title}:`,
