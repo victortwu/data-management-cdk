@@ -171,16 +171,20 @@ paths:
           (case-insensitive substring); `unknown` when nothing matches.
         * Vendor: the first vendor config with an alias found in the text; its slug (the part
           after `VENDOR#`) becomes `vendorName`.
-        * Attempts one `UpdateItem` per document that sets `documentType`, `subType`, `vendorName`,
+        * Attempts one `UpdateItem` per document with a stored text that sets `documentType`, `subType`, `vendorName`,
           `status` (`processed`, or `needs_review` for `unknown`), `tags`, `typeDate`, `vendorDate`
           and `statusDate`, and removes `reviewReason`. Does not touch `version` or `confidence`,
           and emits no event.
         * For a document with no sub-type match, no vendor match or type `unknown`, the code binds
           `null` for `subType`, `vendorName`, and for `typeDate` (type `unknown`) and `vendorDate`
           (no vendor). `typeDate` and `vendorDate` are index sort keys (`ByType`, `ByVendor`).
-          Whether DynamoDB accepts `null` in an index key attribute (it requires the declared key
-          type, `S`) is not verified against DynamoDB. If it rejects the write, that document is
-          counted in `failed` and keeps its previous values.
+        * **Known defect, verified against DynamoDB** (`scripts/check-null-index-keys.ts`, Beta):
+          the update expression uses `subType` unaliased, a DynamoDB reserved word, and DynamoDB
+          rejects it with `ValidationException` (`reserved keyword: subType`). Every document that
+          reaches the update fails, counted in `failed` with its previous values kept. With
+          `subType` aliased, a document with no type match (`typeDate`) or no vendor match
+          (`vendorDate`) is also rejected (`ValidationException`: type mismatch for index key
+          `typeDate`, expected `S`, actual `NULL`).
 
         The Lambda timeout is 60 s and the HTTP API integration limit is 30 s, so a large tenant can
         time out at the gateway while the Lambda keeps running.
@@ -652,6 +656,35 @@ components:
             flagReason: { type: string }
             reviewReason: { type: string, description: Set when the document needs review. }
             capturedAt: { type: string, format: date-time, description: When the output was stored. }
+        vendorMatch:
+          type: string
+          enum: [Id, Alias, FreeText, None]
+          readOnly: true
+          description: >-
+            How the vendor the model returned relates to the tenant's configured vendors: `Id` (equals
+            a vendor id), `Alias` (equals an alias or label), `FreeText` (neither) or `None` (the model
+            returned no vendor). Comparison ignores case and surrounding whitespace, so `Id` does not mean
+            `vendorName` equals the id byte for byte. It describes the model's original value, not later
+            edits, and does not change `vendorName`. Written by processing and by single-document `reclassify` (which replaces it).
+            PATCH cannot change it. Absent when the vendor config could not be read, on documents
+            processed before this field existed, on pre-classified uploads and on `processing_error` records.
+        processingContext:
+          type: object
+          readOnly: true
+          description: >-
+            How the document was classified, for comparing runs. Holds no document or prompt text.
+            Written by processing and by single-document `reclassify` (which replaces it). PATCH
+            cannot change it. Each field is omitted when it could not be determined. Absent on
+            documents classified before this field existed, on pre-classified uploads and on
+            `processing_error` records.
+          properties:
+            modelId: { type: string, description: Model identifier of the classifier. }
+            promptHash: { type: string, description: First 12 hex characters of the SHA-256 of the system prompt. }
+            inputChars: { type: integer, description: Length of the extracted text before the input cap. }
+            inputTruncated: { type: boolean, description: True when the text was longer than the input cap and was cut. }
+            outputParsed: { type: boolean, description: False when the model reply contained no JSON object. }
+            latencyMs: { type: integer, description: Wall-clock milliseconds of the model call. }
+            stopReason: { type: string, description: 'Why the model stopped, as the provider reports it (for example `end_turn`, or `max_tokens` when the output cap was hit). Omitted when the provider reports none.' }
         typeDate: { type: string, description: 'Index sort key `{documentType}#{documentDate}`.' }
         vendorDate: { type: string, description: 'Index sort key `{vendorName}#{documentDate}`.' }
         statusDate: { type: string, description: 'Index sort key `{status}#{timestamp}`.' }
@@ -716,7 +749,8 @@ components:
           description: |
             Documented values are `emit-only` and `reclassify`. The value is not validated: the
             handler takes the `reclassify` path only for exactly `reclassify` and falls back to
-            `emit-only` for any other value.
+            `emit-only` for any other value. `reclassify` also rewrites `originalOutput` and
+            `processingContext` from the new run; `emit-only` leaves them unchanged.
     ReprocessEmitResponse:
       type: object
       required: [documentId, mode, emitted]

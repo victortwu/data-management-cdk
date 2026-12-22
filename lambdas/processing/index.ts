@@ -6,7 +6,7 @@ import { simpleParser, ParsedMail } from 'mailparser'
 import { ulid } from 'ulid'
 
 import { PROCESSED_BUCKET, DOCUMENT_TABLE, MIN_EMAIL_BODY_LENGTH, PROCESSING_ERROR_PREFIX } from './constants'
-import type { DocumentRecord, DocumentStatus } from './types'
+import type { ConfigItem, DocumentRecord, DocumentStatus } from './types'
 import { detectFileType } from './utils/detectFileType'
 import { textToPdf } from './utils/textToPdf'
 import { imageToPdf } from './utils/imageToPdf'
@@ -14,6 +14,7 @@ import { extractTextWithTextract } from './utils/extractTextWithTextract'
 import { createLlmAdapter } from './adapters'
 import { buildBedrockPrompt } from './utils/buildBedrockPrompt'
 import { getFileFromS3 } from './utils/getFileFromS3'
+import { getVendorConfig } from './utils/getVendorConfig'
 import { buildObservations } from './utils/buildObservations'
 import { saveMetadata } from './utils/saveMetadata'
 import { persistPreClassifiedUris } from './utils/persistPreClassifiedUris'
@@ -38,6 +39,7 @@ const processDocument = async (
   fileType: string,
   source: string,
   systemPrompt: string,
+  vendors: ConfigItem[] | undefined,
   sourceEmailId?: string,
   preExtractedText?: string,
   existingDocumentId?: string,
@@ -112,7 +114,9 @@ const processDocument = async (
   }
 
   // Analyze with LLM
+  const analyzeStart = Date.now()
   const analysis = await llm.analyze(extractedText, systemPrompt)
+  const latencyMs = Date.now() - analyzeStart
 
   // Determine status based on confidence
   let status: DocumentStatus = 'processed'
@@ -142,7 +146,7 @@ const processDocument = async (
     confidence: analysis.confidence,
     tags: [analysis.documentType, analysis.subType, analysis.vendorName].filter(Boolean) as string[],
     sourceEmailId,
-    ...buildObservations({ analysis, reviewReason }),
+    ...buildObservations({ analysis, reviewReason, systemPrompt, extractedText, modelId: llm.modelId, latencyMs, vendors }),
   }
 
   await saveMetadata(tenantId, metadata, ddb)
@@ -154,6 +158,7 @@ const processEmail = async (
   fileBytes: Buffer,
   originalKey: string,
   systemPrompt: string,
+  vendors: ConfigItem[] | undefined,
 ) => {
   const parsed: ParsedMail = await simpleParser(fileBytes)
   const emailId = ulid()
@@ -161,13 +166,13 @@ const processEmail = async (
   const bodyText = parsed.text ?? ''
   if (bodyText.length >= MIN_EMAIL_BODY_LENGTH) {
     const bodyPdfBytes = await textToPdf(bodyText)
-    await processDocument(tenantId, bodyPdfBytes, originalKey, 'pdf', 'email', systemPrompt, emailId, bodyText)
+    await processDocument(tenantId, bodyPdfBytes, originalKey, 'pdf', 'email', systemPrompt, vendors, emailId, bodyText)
   }
 
   for (const attachment of parsed.attachments ?? []) {
     const attKey = `${originalKey}/attachment/${attachment.filename ?? 'unnamed'}`
     const attType = detectFileType(attachment.filename ?? '')
-    await processDocument(tenantId, Buffer.from(attachment.content), attKey, attType, 'email', systemPrompt, emailId)
+    await processDocument(tenantId, Buffer.from(attachment.content), attKey, attType, 'email', systemPrompt, vendors, emailId)
   }
 }
 
@@ -183,14 +188,15 @@ export const handler: SQSHandler = async (event) => {
     try {
       const start = Date.now()
       const systemPrompt = await buildBedrockPrompt(tenantId, ddb)
+      const vendors = await getVendorConfig(tenantId, ddb)
       const { bytes: fileBytes, metadata } = await getFileFromS3(bucket, key)
       const fileType = detectFileType(key)
       const documentId = metadata.documentid || undefined
 
       if (fileType === 'email') {
-        await processEmail(tenantId, fileBytes, key, systemPrompt)
+        await processEmail(tenantId, fileBytes, key, systemPrompt, vendors)
       } else {
-        await processDocument(tenantId, fileBytes, key, fileType, 'upload', systemPrompt, undefined, undefined, documentId)
+        await processDocument(tenantId, fileBytes, key, fileType, 'upload', systemPrompt, vendors, undefined, undefined, documentId)
       }
 
       const latencyMs = Date.now() - start

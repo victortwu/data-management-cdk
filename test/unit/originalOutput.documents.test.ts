@@ -11,7 +11,7 @@
  * (otherwise it no longer describes the output the working values came from; D6). See ambiguity A3
  * in the QE report.
  *
- * Test classes: [RED] feature absent today; [GUARD] passes today, must stay green.
+ * Test classes: feature absent today; [GUARD] passes today, must stay green.
  */
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import {
@@ -100,7 +100,7 @@ beforeEach(() => {
 afterEach(() => warn.mockRestore())
 
 describe('reprocessOne reclassify: rewrites originalOutput (D6)', () => {
-  it('[RED] saved item originalOutput equals the new analysis (+capturedAt), replacing the stale one', async () => {
+  it('saved item originalOutput equals the new analysis (+capturedAt), replacing the stale one', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc, originalOutput: staleOriginalOutput } })
     mockAnalyze.mockResolvedValue({ ...newAnalysis })
 
@@ -114,7 +114,7 @@ describe('reprocessOne reclassify: rewrites originalOutput (D6)', () => {
     expect(item.originalOutput.vendorName).toBe('acme-supplies')
   })
 
-  it('[RED] old item without originalOutput: reclassify succeeds and now stores one', async () => {
+  it('old item without originalOutput: reclassify succeeds and now stores one', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc } })
     mockAnalyze.mockResolvedValue({ ...newAnalysis })
 
@@ -124,7 +124,7 @@ describe('reprocessOne reclassify: rewrites originalOutput (D6)', () => {
     expect(putItem().originalOutput).toEqual({ ...newAnalysis, capturedAt: expect.any(String) })
   })
 
-  it('[RED] low-confidence reclassify records flagReason and reviewReason', async () => {
+  it('low-confidence reclassify records flagReason and reviewReason', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc } })
     mockAnalyze.mockResolvedValue({ documentType: 'unknown', confidence: 'low', flagReason: 'unreadable' })
 
@@ -140,7 +140,7 @@ describe('reprocessOne reclassify: rewrites originalOutput (D6)', () => {
     })
   })
 
-  it('[RED] originalOutput omits undefined fields after reclassify', async () => {
+  it('originalOutput omits undefined fields after reclassify', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc, originalOutput: staleOriginalOutput } })
     mockAnalyze.mockResolvedValue({ documentType: 'tax', confidence: 'medium' })
 
@@ -149,7 +149,7 @@ describe('reprocessOne reclassify: rewrites originalOutput (D6)', () => {
     expect(Object.keys(putItem().originalOutput).sort()).toEqual(['capturedAt', 'confidence', 'documentType'])
   })
 
-  it('[RED] observation failure: doc still saved + event emitted, warning logged, stale originalOutput not kept', async () => {
+  it('observation failure: doc still saved + event emitted, warning logged, stale originalOutput not kept', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc, originalOutput: staleOriginalOutput } })
     const hostile: Record<string, unknown> = { ...newAnalysis }
     Object.defineProperty(hostile, 'flagReason', {

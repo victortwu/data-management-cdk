@@ -10,7 +10,7 @@
  *   - Warnings go through lambdas/shared/utils/logger `logger.warn`.
  *
  * Test classes:
- *   [RED]   fails today because the feature is absent.
+ *     fails today because the feature is absent.
  *   [GUARD] characterization/regression guard; passes today and must stay green.
  */
 import { S3Client } from '@aws-sdk/client-s3'
@@ -90,7 +90,7 @@ beforeEach(() => {
 afterEach(() => warn.mockRestore())
 
 describe('processing handler: originalOutput persisted', () => {
-  it('[RED] single PutCommand Item has originalOutput = adapter result + capturedAt', async () => {
+  it('single PutCommand Item has originalOutput = adapter result + capturedAt', async () => {
     mockAnalyze.mockResolvedValue({ ...highResult })
     const before = Date.now()
     await run()
@@ -102,7 +102,7 @@ describe('processing handler: originalOutput persisted', () => {
     expect(Object.keys(items[0].originalOutput)).not.toContain('reviewReason')
   })
 
-  it('[RED] needs_review (low confidence, flagReason): originalOutput has flagReason and reviewReason', async () => {
+  it('needs_review (low confidence, flagReason): originalOutput has flagReason and reviewReason', async () => {
     const result = { documentType: 'financial', confidence: 'low' as const, flagReason: 'blurry scan' }
     mockAnalyze.mockResolvedValue(result)
     await run()
@@ -117,7 +117,7 @@ describe('processing handler: originalOutput persisted', () => {
     })
   })
 
-  it('[RED] needs_review without flagReason: reviewReason is low_confidence, flagReason omitted', async () => {
+  it('needs_review without flagReason: reviewReason is low_confidence, flagReason omitted', async () => {
     mockAnalyze.mockResolvedValue({ documentType: 'financial', confidence: 'low' })
     await run()
 
@@ -126,7 +126,7 @@ describe('processing handler: originalOutput persisted', () => {
     expect(Object.keys(item.originalOutput)).not.toContain('flagReason')
   })
 
-  it("[RED] documentType 'unknown' with high confidence is needs_review and recorded as returned", async () => {
+  it("documentType 'unknown' with high confidence is needs_review and recorded as returned", async () => {
     mockAnalyze.mockResolvedValue({ documentType: 'unknown', confidence: 'high' })
     await run()
 
@@ -140,7 +140,7 @@ describe('processing handler: originalOutput persisted', () => {
     })
   })
 
-  it('[RED] parse-failure fallback result (parseJsonResponse "no JSON") is recorded verbatim', async () => {
+  it('parse-failure fallback result (parseJsonResponse "no JSON") is recorded verbatim', async () => {
     const fallback = { documentType: 'unknown', confidence: 'low', flagReason: 'Failed to parse response' }
     mockAnalyze.mockResolvedValue(fallback)
     await run()
@@ -152,7 +152,7 @@ describe('processing handler: originalOutput persisted', () => {
     })
   })
 
-  it('[RED] omits undefined fields: sparse result writes only the fields returned', async () => {
+  it('omits undefined fields: sparse result writes only the fields returned', async () => {
     mockAnalyze.mockResolvedValue({ documentType: 'financial', confidence: 'medium' })
     await run()
 
@@ -161,7 +161,7 @@ describe('processing handler: originalOutput persisted', () => {
     expect(Object.values(oo)).not.toContain(undefined)
   })
 
-  it('[RED] does not copy unexpected keys from the model output', async () => {
+  it('does not copy unexpected keys from the model output', async () => {
     mockAnalyze.mockResolvedValue({ ...highResult, tenantId: 'other', injected: 'x' })
     await run()
 
@@ -171,7 +171,7 @@ describe('processing handler: originalOutput persisted', () => {
     expect(oo.injected).toBeUndefined()
   })
 
-  it('[RED] wrong tenant: item is written under the key tenant and originalOutput holds no tenant data', async () => {
+  it('wrong tenant: item is written under the key tenant and originalOutput holds no tenant data', async () => {
     mockAnalyze.mockResolvedValue({ ...highResult })
     await run('uploads/t2/b9/receipt.txt')
 
@@ -182,7 +182,7 @@ describe('processing handler: originalOutput persisted', () => {
     expect(JSON.stringify(item.originalOutput)).not.toContain('t1')
   })
 
-  it('[RED] existing pending upload record (not pre-classified) is analysed and gets originalOutput', async () => {
+  it('existing pending upload record (not pre-classified) is analysed and gets originalOutput', async () => {
     mockDocumentId = 'doc-pending'
     ddbMock.on(GetCommand).resolves({ Item: { documentId: 'doc-pending', status: 'pending' } })
     mockAnalyze.mockResolvedValue({ ...highResult })
@@ -220,7 +220,7 @@ describe('processing handler: working values unaffected', () => {
     expect(Object.keys(item)).not.toContain('reviewReason')
   })
 
-  it('[RED] originalOutput does not alias the working values (changing one does not change the other)', async () => {
+  it('originalOutput does not alias the working values (changing one does not change the other)', async () => {
     mockAnalyze.mockResolvedValue({ ...highResult, amounts: ['$1.00'] })
     await run()
 
@@ -272,7 +272,7 @@ describe('processing handler: fail-safe (D3)', () => {
     return a
   }
 
-  it('[RED] observation failure: document still saved once, event still emitted, warning logged, no originalOutput', async () => {
+  it('observation failure: document still saved once, event still emitted, warning logged, no originalOutput', async () => {
     mockAnalyze.mockResolvedValue(hostileHighResult())
     await run()
 
@@ -288,7 +288,7 @@ describe('processing handler: fail-safe (D3)', () => {
     expect(items[0].reviewReason).toBeUndefined()
   })
 
-  it('[RED] oversized observations (17 KB description): dropped with a warning, main fields saved in full', async () => {
+  it('oversized observations (17 KB description): dropped with a warning, main fields saved in full', async () => {
     const big = 'x'.repeat(17 * 1024)
     mockAnalyze.mockResolvedValue({ ...highResult, description: big })
     await run()
@@ -302,7 +302,7 @@ describe('processing handler: fail-safe (D3)', () => {
     expect(warn).toHaveBeenCalled()
   })
 
-  it('[RED] 10 KB description is under the limit and keeps originalOutput', async () => {
+  it('10 KB description is under the limit and keeps originalOutput', async () => {
     const mid = 'x'.repeat(10 * 1024)
     mockAnalyze.mockResolvedValue({ ...highResult, description: mid })
     await run()
