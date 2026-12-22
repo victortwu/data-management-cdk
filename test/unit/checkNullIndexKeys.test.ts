@@ -127,13 +127,15 @@ describe('runNullIndexProbe: request shapes', () => {
     expect(new Set(tenants)).toEqual(new Set([SCRATCH_TENANT_ID]))
   })
 
-  it('UpdateItem shape equals the keyword reprocess shape with null keys', async () => {
+  // Beta run 2026-12-21: the keyword reprocess expression is rejected for the reserved word `subType`
+  // before key types are even checked, so the probe escapes it (#st) to isolate the null-key question.
+  it('UpdateItem shape equals the keyword reprocess shape with null keys, escaping reserved subType', async () => {
     await run()
     const upd = ddbMock.commandCalls(UpdateCommand)[0].args[0].input
     expect(upd.UpdateExpression).toBe(
-      'SET documentType = :dt, subType = :st, vendorName = :vn, #s = :status, tags = :tags, typeDate = :td, vendorDate = :vd, statusDate = :sd REMOVE reviewReason',
+      'SET documentType = :dt, #st = :st, vendorName = :vn, #s = :status, tags = :tags, typeDate = :td, vendorDate = :vd, statusDate = :sd REMOVE reviewReason',
     )
-    expect(upd.ExpressionAttributeNames).toEqual({ '#s': 'status' })
+    expect(upd.ExpressionAttributeNames).toEqual({ '#s': 'status', '#st': 'subType' })
     const v = upd.ExpressionAttributeValues!
     expect(v[':st']).toBeNull()
     expect(v[':vn']).toBeNull()

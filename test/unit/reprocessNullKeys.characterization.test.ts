@@ -73,3 +73,12 @@ describe('CHARACTERIZATION: reprocessDocuments binds null index keys when nothin
     expect(JSON.parse(res.body)).toMatchObject({ processed: 0, failed: 1 })
   })
 })
+
+describe('CHARACTERIZATION: reserved word in the keyword reprocess UpdateExpression', () => {
+  it('uses subType unescaped; DynamoDB rejects it on Beta (verified 2026-12-21), so every document counts as failed', async () => {
+    await reprocessDocuments('t1', ddb)
+    const input = ddbMock.commandCalls(UpdateCommand)[0].args[0].input
+    expect(input.UpdateExpression).toContain('subType = :st')
+    expect(input.ExpressionAttributeNames).toEqual({ '#s': 'status' })
+  })
+})

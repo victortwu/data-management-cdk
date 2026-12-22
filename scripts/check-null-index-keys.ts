@@ -88,10 +88,12 @@ const updateWithNullKeys = async (
       new UpdateCommand({
         TableName: tableName,
         Key: { tenantId: SCRATCH_TENANT_ID, documentId },
-        // Same shape as lambdas/documents/handlers/reprocessDocuments.ts for an unmatched document
+        // Same shape as lambdas/documents/handlers/reprocessDocuments.ts for an unmatched document, except
+        // `subType` is escaped (#st): it is a DynamoDB reserved word and the real handler's unescaped form is
+        // rejected before key types are checked (Beta, 2026-12-21).
         UpdateExpression:
-          'SET documentType = :dt, subType = :st, vendorName = :vn, #s = :status, tags = :tags, typeDate = :td, vendorDate = :vd, statusDate = :sd REMOVE reviewReason',
-        ExpressionAttributeNames: { '#s': 'status' },
+          'SET documentType = :dt, #st = :st, vendorName = :vn, #s = :status, tags = :tags, typeDate = :td, vendorDate = :vd, statusDate = :sd REMOVE reviewReason',
+        ExpressionAttributeNames: { '#s': 'status', '#st': 'subType' },
         ExpressionAttributeValues: {
           ':dt': 'unknown',
           ':st': null,
