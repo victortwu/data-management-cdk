@@ -41,9 +41,10 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/
 type Obj = Record<string, unknown>
 
 const isObject = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
-const isText = (v: unknown): v is string => typeof v === 'string' && v.trim() !== ''
-const isDate = (v: unknown): boolean =>
-  typeof v === 'string' && DATE.test(v) && !Number.isNaN(Date.parse(v))
+export const isText = (v: unknown): v is string => typeof v === 'string' && v.trim() !== ''
+/** A real calendar date in YYYY-MM-DD form (2026-02-31 is rejected). */
+export const isDate = (v: unknown): v is string =>
+  typeof v === 'string' && DATE.test(v) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v
 const isTimestamp = (v: unknown): boolean => typeof v === 'string' && !Number.isNaN(Date.parse(v))
 
 const keyProblems = (obj: Obj, allowed: string[], required: string[], scope: string): string[] => [

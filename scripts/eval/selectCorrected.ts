@@ -1,4 +1,4 @@
-import { ManifestEntry, ManifestLabels } from './manifest'
+import { isDate, isText, ManifestEntry, ManifestLabels } from './manifest'
 
 export interface SelectOptions {
   tenantAlias?: string
@@ -10,7 +10,6 @@ type Doc = Record<string, unknown>
 const SAFE_STEM = /^[A-Za-z0-9_-]+$/
 
 const isDoc = (v: unknown): v is Doc => typeof v === 'object' && v !== null && !Array.isArray(v)
-const isText = (v: unknown): v is string => typeof v === 'string' && v.trim() !== ''
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((a) => typeof a === 'string')
 const sameStrings = (a: unknown, b: string[]): boolean =>
   isStrings(a) && a.length === b.length && a.every((x, i) => x === b[i])
@@ -18,7 +17,7 @@ const sameStrings = (a: unknown, b: string[]): boolean =>
 /** The working values as a complete label, or undefined when any required value is unusable. */
 const workingLabels = (doc: Doc): ManifestLabels | undefined => {
   const { documentType, vendorName, documentDate, amounts, invoiceNumber } = doc
-  if (!isText(documentType) || !isText(vendorName) || !isText(documentDate) || !isStrings(amounts)) return undefined
+  if (!isText(documentType) || !isText(vendorName) || !isDate(documentDate) || !isStrings(amounts)) return undefined
   return { documentType, vendorName, documentDate, amounts, ...(isText(invoiceNumber) && { invoiceNumber }) }
 }
 
@@ -26,7 +25,7 @@ const differsFromOriginal = (labels: ManifestLabels, original: Doc): boolean =>
   labels.documentType !== original.documentType ||
   labels.vendorName !== original.vendorName ||
   labels.documentDate !== original.documentDate ||
-  !sameStrings(original.amounts, labels.amounts)
+  !sameStrings(original.amounts ?? [], labels.amounts) // a stored null was dropped, so missing equals empty
 
 /** Documents of one tenant whose working values were corrected away from the stored model output (D7). */
 export const selectCorrected = (docs: unknown[], tenantId: string, opts: SelectOptions = {}): ManifestEntry[] =>
