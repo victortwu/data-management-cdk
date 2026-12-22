@@ -189,3 +189,5 @@ describe('matchVendor: purity', () => {
     expect(Date.now() - t).toBeLessThan(500)
   })
 })
+
+export {}
