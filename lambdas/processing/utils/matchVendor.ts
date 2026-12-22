@@ -1,34 +1,30 @@
 import type { VendorMatch } from '../types'
 
-const normalize = (value: unknown): string =>
-  typeof value === 'string' ? value.trim().toLowerCase() : ''
-
 const VENDOR_PREFIX = 'VENDOR#'
 
-const idOf = (row: unknown): string => {
-  const sk = (row as { sk?: unknown } | null)?.sk
-  return typeof sk === 'string' && sk.startsWith(VENDOR_PREFIX)
-    ? normalize(sk.slice(VENDOR_PREFIX.length))
-    : ''
+const normalize = (value: unknown): string => (typeof value === 'string' ? value.trim().toLowerCase() : '')
+
+interface NormalizedVendor {
+  id: string
+  names: string[]
 }
 
-const namesOf = (row: unknown): string[] => {
-  const { label, aliases } = (row ?? {}) as { label?: unknown; aliases?: unknown }
-  return [label, ...(Array.isArray(aliases) ? aliases : [])].map(normalize)
+/** Reads a config row defensively: rows without a `VENDOR#` sort key are dropped. */
+const toVendor = (row: unknown): NormalizedVendor | undefined => {
+  const { sk, label, aliases } = (row ?? {}) as { sk?: unknown; label?: unknown; aliases?: unknown }
+  if (typeof sk !== 'string' || !sk.startsWith(VENDOR_PREFIX)) return undefined
+  const id = normalize(sk.slice(VENDOR_PREFIX.length))
+  return id ? { id, names: [label, ...(Array.isArray(aliases) ? aliases : [])].map(normalize) } : undefined
 }
 
 /**
  * Classifies the vendor the model returned against the tenant's vendor config (design D8).
  * Measurement only: it never changes the vendor. Order is Id, then Alias (a label counts as an alias).
  */
-export const matchVendor = (
-  returnedVendor: unknown,
-  vendorRows: ReadonlyArray<unknown> | undefined,
-): VendorMatch => {
+export const matchVendor = (returnedVendor: unknown, vendorRows: ReadonlyArray<unknown> | undefined): VendorMatch => {
   const vendor = normalize(returnedVendor)
   if (!vendor) return 'None'
-  const rows = (vendorRows ?? []).filter((row) => idOf(row))
-  if (rows.some((row) => idOf(row) === vendor)) return 'Id'
-  if (rows.some((row) => namesOf(row).includes(vendor))) return 'Alias'
-  return 'FreeText'
+  const vendors = (vendorRows ?? []).map(toVendor).filter((v): v is NormalizedVendor => !!v)
+  if (vendors.some((v) => v.id === vendor)) return 'Id'
+  return vendors.some((v) => v.names.includes(vendor)) ? 'Alias' : 'FreeText'
 }

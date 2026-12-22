@@ -15,7 +15,7 @@
  *   - vendorItems undefined/empty => 'FreeText' for any non-blank string.
  * Loaded with require() so each test fails individually while the module is absent.
  *
- * Test classes: [RED] feature absent today (all of them: the module does not exist yet).
+ * Test classes: feature absent today (all of them: the module does not exist yet).
  */
 type Row = Record<string, unknown>
 const load = (): { matchVendor: (v: unknown, items: unknown) => string } =>

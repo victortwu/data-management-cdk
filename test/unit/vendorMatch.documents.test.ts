@@ -7,7 +7,7 @@
  * When the config lookup fails on reclassify, a STALE vendorMatch carried over from the stored item must be removed
  * (same rule as stale originalOutput in A1, ambiguity V4).
  *
- * [RED] feature absent today. [GUARD] passes today and must stay green.
+ * feature absent today. [GUARD] passes today and must stay green.
  */
 process.env.CONFIG_TABLE = 'test-config-table'
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
@@ -99,7 +99,7 @@ describe('reprocessOne reclassify: fresh vendorMatch (D6)', () => {
     ['Acme', 'Alias'],
     ['Initech LLC', 'FreeText'],
     [undefined, 'None'],
-  ])('[RED] new vendor %j replaces the stale vendorMatch with %s', async (vendorName, expected) => {
+  ])('new vendor %j replaces the stale vendorMatch with %s', async (vendorName, expected) => {
     const stale = expected === 'FreeText' ? 'Alias' : 'FreeText' // stale must differ from the fresh value
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc, vendorMatch: stale } })
     mockAnalyze.mockResolvedValue({ ...newAnalysis, vendorName })
@@ -111,7 +111,7 @@ describe('reprocessOne reclassify: fresh vendorMatch (D6)', () => {
     expect(putItem().vendorMatch).toBe(expected)
   })
 
-  it('[RED] old item without vendorMatch: reclassify succeeds and now stores one', async () => {
+  it('old item without vendorMatch: reclassify succeeds and now stores one', async () => {
     const { vendorMatch: _v, ...old } = storedDoc
     ddbMock.on(GetCommand).resolves({ Item: old })
     mockAnalyze.mockResolvedValue({ ...newAnalysis })
@@ -120,7 +120,7 @@ describe('reprocessOne reclassify: fresh vendorMatch (D6)', () => {
     expect(putItem().vendorMatch).toBe('Id')
   })
 
-  it('[RED] config query is scoped to the path tenant; vendors of another tenant never match', async () => {
+  it('config query is scoped to the path tenant; vendors of another tenant never match', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc, tenantId: OTHER_TENANT } })
     mockAnalyze.mockResolvedValue({ ...newAnalysis, vendorName: 'acme-supplies' })
 
@@ -136,7 +136,7 @@ describe('reprocessOne reclassify: fresh vendorMatch (D6)', () => {
     expect(putItem().vendorMatch).toBe('FreeText')
   })
 
-  it('[RED] vendorName, tags, vendorDate, response and event vendor fields unchanged by matching', async () => {
+  it('vendorName, tags, vendorDate, response and event vendor fields unchanged by matching', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc } })
     mockAnalyze.mockResolvedValue({ ...newAnalysis, vendorName: 'ACME-Supplies ' })
 
@@ -156,7 +156,7 @@ describe('reprocessOne reclassify: fresh vendorMatch (D6)', () => {
     expect(JSON.parse(raw).vendorName).toBe('ACME-Supplies ')
   })
 
-  it('[RED] config query rejects: 200, saved once, event emitted, warning, stale vendorMatch removed', async () => {
+  it('config query rejects: 200, saved once, event emitted, warning, stale vendorMatch removed', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc } })
     ddbMock.on(QueryCommand).rejects(new Error('config down'))
     mockAnalyze.mockResolvedValue({ ...newAnalysis })

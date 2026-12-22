@@ -56,12 +56,12 @@ afterEach(() => warn.mockRestore())
 const queryInputs = () => ddbMock.commandCalls(QueryCommand).map((c) => c.args[0].input as any)
 
 describe('getVendorConfig', () => {
-  it('[RED] returns only the tenant VENDOR# rows, verbatim', async () => {
+  it('returns only the tenant VENDOR# rows, verbatim', async () => {
     const out = await load().getVendorConfig('t1', ddb)
     expect(out).toEqual([rows.t1[2], rows.t1[3]])
   })
 
-  it('[RED] queries the config table for the given tenant only', async () => {
+  it('queries the config table for the given tenant only', async () => {
     await load().getVendorConfig('t2', ddb)
     const inputs = queryInputs()
     expect(inputs.length).toBeGreaterThanOrEqual(1)
@@ -73,26 +73,26 @@ describe('getVendorConfig', () => {
     }
   })
 
-  it("[RED] another tenant's vendors are never returned", async () => {
+  it("another tenant's vendors are never returned", async () => {
     const out = await load().getVendorConfig('t2', ddb)
     expect(out).toEqual(rows.t2)
     expect(JSON.stringify(out)).not.toContain('acme-supplies')
   })
 
-  it('[RED] tenant with zero vendor rows resolves [] (not undefined)', async () => {
+  it('tenant with zero vendor rows resolves [] (not undefined)', async () => {
     expect(await load().getVendorConfig('empty', ddb)).toEqual([])
   })
 
-  it('[RED] unknown tenant (no rows at all) resolves []', async () => {
+  it('unknown tenant (no rows at all) resolves []', async () => {
     expect(await load().getVendorConfig('nobody', ddb)).toEqual([])
   })
 
-  it('[RED] Items absent in the response resolves []', async () => {
+  it('Items absent in the response resolves []', async () => {
     ddbMock.on(QueryCommand).resolves({})
     expect(await load().getVendorConfig('t1', ddb)).toEqual([])
   })
 
-  it('[RED] follows LastEvaluatedKey so vendors on page 2 are returned (spec gap, see ambiguity V3)', async () => {
+  it('follows LastEvaluatedKey so vendors on page 2 are returned (spec gap, see ambiguity V3)', async () => {
     ddbMock
       .on(QueryCommand)
       .resolvesOnce({ Items: [rows.t1[2]], LastEvaluatedKey: { tenantId: 't1', sk: 'VENDOR#acme-supplies' } })
@@ -103,13 +103,13 @@ describe('getVendorConfig', () => {
     expect(queryInputs()[1].ExclusiveStartKey).toEqual({ tenantId: 't1', sk: 'VENDOR#acme-supplies' })
   })
 
-  it('[RED] query rejects: does not throw, resolves undefined, logs a warning', async () => {
+  it('query rejects: does not throw, resolves undefined, logs a warning', async () => {
     ddbMock.on(QueryCommand).rejects(new Error('ProvisionedThroughputExceeded'))
     await expect(load().getVendorConfig('t1', ddb)).resolves.toBeUndefined()
     expect(warn).toHaveBeenCalled()
   })
 
-  it('[RED] failure on page 2 discards the partial list (undefined, not a half list)', async () => {
+  it('failure on page 2 discards the partial list (undefined, not a half list)', async () => {
     ddbMock
       .on(QueryCommand)
       .resolvesOnce({ Items: [rows.t1[2]], LastEvaluatedKey: { tenantId: 't1', sk: 'VENDOR#acme-supplies' } })
@@ -118,23 +118,23 @@ describe('getVendorConfig', () => {
     expect(warn).toHaveBeenCalled()
   })
 
-  it('[RED] synchronous throw from send is also contained', async () => {
+  it('synchronous throw from send is also contained', async () => {
     const bad = { send: () => { throw new Error('sync boom') } } as unknown as DynamoDBDocumentClient
     await expect(load().getVendorConfig('t1', bad)).resolves.toBeUndefined()
     expect(warn).toHaveBeenCalled()
   })
 
-  it('[RED] send resolving undefined (unstubbed mock) does not throw', async () => {
+  it('send resolving undefined (unstubbed mock) does not throw', async () => {
     ddbMock.on(QueryCommand).resolves(undefined as any)
     await expect(load().getVendorConfig('t1', ddb)).resolves.not.toThrow()
   })
 
-  it('[RED] empty tenantId does not throw and returns no other tenant data', async () => {
+  it('empty tenantId does not throw and returns no other tenant data', async () => {
     const out = await load().getVendorConfig('', ddb)
     expect(JSON.stringify(out ?? [])).not.toContain('VENDOR#')
   })
 
-  it('[RED] rows missing label/aliases are returned untouched (matching decides, not the fetcher)', async () => {
+  it('rows missing label/aliases are returned untouched (matching decides, not the fetcher)', async () => {
     const out = await load().getVendorConfig('t1', ddb)
     expect(out).toContainEqual({ tenantId: 't1', sk: 'VENDOR#bare' })
   })

@@ -10,7 +10,7 @@
  *   - buildBedrockPrompt is mocked, so QueryCommand calls observed here come from the A3 code only.
  *   - The number of config queries per record is not asserted (implementation may cache per record).
  *
- * [RED] fails today because the feature is absent. [GUARD] passes today and must stay green.
+ * fails today because the feature is absent. [GUARD] passes today and must stay green.
  */
 process.env.CONFIG_TABLE = 'test-config-table'
 import { S3Client } from '@aws-sdk/client-s3'
@@ -113,7 +113,7 @@ describe('processing handler: vendorMatch persisted', () => {
     ['substring only (acme-supp)', 'acme-supp', 'FreeText'],
     ['config row without label/aliases, matched by id', 'bare', 'Id'],
     ['type id is not a vendor', 'financial', 'FreeText'],
-  ])('[RED] %s: %j -> vendorMatch %s in the single PutCommand Item', async (_n, vendorName, expected) => {
+  ])('%s: %j -> vendorMatch %s in the single PutCommand Item', async (_n, vendorName, expected) => {
     mockAnalyze.mockResolvedValue({ ...base, vendorName })
     await run()
 
@@ -122,20 +122,20 @@ describe('processing handler: vendorMatch persisted', () => {
     expect(items[0].vendorMatch).toBe(expected)
   })
 
-  it.each([[undefined], ['']])('[RED] model returned no vendor (%j) -> None', async (v) => {
+  it.each([[undefined], ['']])('model returned no vendor (%j) -> None', async (v) => {
     mockAnalyze.mockResolvedValue({ ...base, ...(v === undefined ? {} : { vendorName: v }) })
     await run()
     expect(putItems()[0].vendorMatch).toBe('None')
   })
 
-  it('[RED] whitespace-only vendor -> None; vendorName stored as returned', async () => {
+  it('whitespace-only vendor -> None; vendorName stored as returned', async () => {
     mockAnalyze.mockResolvedValue({ ...base, vendorName: '   ' })
     await run()
     expect(putItems()[0].vendorMatch).toBe('None')
     expect(putItems()[0].vendorName).toBe('   ')
   })
 
-  it('[RED] needs_review documents also get vendorMatch', async () => {
+  it('needs_review documents also get vendorMatch', async () => {
     mockAnalyze.mockResolvedValue({ documentType: 'unknown', vendorName: 'Acme', confidence: 'low', flagReason: 'blurry' })
     await run()
     const item = putItems()[0]
@@ -143,13 +143,13 @@ describe('processing handler: vendorMatch persisted', () => {
     expect(item.vendorMatch).toBe('Alias')
   })
 
-  it('[RED] tenant with zero vendors: named vendor is FreeText', async () => {
+  it('tenant with zero vendors: named vendor is FreeText', async () => {
     mockAnalyze.mockResolvedValue({ ...base, vendorName: 'acme-supplies' })
     await run('uploads/t3/b1/receipt.txt')
     expect(putItems()[0].vendorMatch).toBe('FreeText')
   })
 
-  it('[RED] existing pending upload record is analysed and gets vendorMatch', async () => {
+  it('existing pending upload record is analysed and gets vendorMatch', async () => {
     mockDocumentId = 'doc-pending'
     ddbMock.on(GetCommand).resolves({ Item: { documentId: 'doc-pending', status: 'pending' } })
     mockAnalyze.mockResolvedValue({ ...base, vendorName: 'acme-supplies' })
@@ -160,7 +160,7 @@ describe('processing handler: vendorMatch persisted', () => {
     expect(items[0].vendorMatch).toBe('Id')
   })
 
-  it('[RED] redelivery of the same message writes the same vendorMatch both times', async () => {
+  it('redelivery of the same message writes the same vendorMatch both times', async () => {
     mockAnalyze.mockResolvedValue({ ...base, vendorName: 'Acme' })
     await run()
     await run()
@@ -171,7 +171,7 @@ describe('processing handler: vendorMatch persisted', () => {
 })
 
 describe('processing handler: tenant scoping', () => {
-  it("[RED] config query uses the processing tenant's id, never another tenant's", async () => {
+  it("config query uses the processing tenant's id, never another tenant's", async () => {
     mockAnalyze.mockResolvedValue({ ...base, vendorName: 'globex' })
     await run('uploads/t2/b1/receipt.txt')
 
@@ -186,14 +186,14 @@ describe('processing handler: tenant scoping', () => {
     expect(putItems()[0].vendorMatch).toBe('Id')
   })
 
-  it("[RED] another tenant's vendor id never matches (t1 vendor returned for t2 -> FreeText)", async () => {
+  it("another tenant's vendor id never matches (t1 vendor returned for t2 -> FreeText)", async () => {
     mockAnalyze.mockResolvedValue({ ...base, vendorName: 'acme-supplies' })
     await run('uploads/t2/b1/receipt.txt')
     expect(putItems()[0].tenantId).toBe('t2')
     expect(putItems()[0].vendorMatch).toBe('FreeText')
   })
 
-  it("[RED] and the reverse: t2's alias never matches for t1", async () => {
+  it("and the reverse: t2's alias never matches for t1", async () => {
     mockAnalyze.mockResolvedValue({ ...base, vendorName: 'Globex Corp' })
     await run('uploads/t1/b1/receipt.txt')
     expect(putItems()[0].vendorMatch).toBe('FreeText')
@@ -201,7 +201,7 @@ describe('processing handler: tenant scoping', () => {
 })
 
 describe('processing handler: working values and event unchanged', () => {
-  it('[RED] vendorName, tags, vendorDate, status stored exactly as returned even when matched case-insensitively', async () => {
+  it('vendorName, tags, vendorDate, status stored exactly as returned even when matched case-insensitively', async () => {
     mockAnalyze.mockResolvedValue({ ...base, vendorName: 'ACME-Supplies' })
     await run()
     const item = putItems()[0]
@@ -213,7 +213,7 @@ describe('processing handler: working values and event unchanged', () => {
     expect(item.vendorDisplay).toBeUndefined()
   })
 
-  it('[RED] alias-matched vendor is not rewritten to the configured id or label', async () => {
+  it('alias-matched vendor is not rewritten to the configured id or label', async () => {
     mockAnalyze.mockResolvedValue({ ...base, vendorName: 'Acme' })
     await run()
     const item = putItems()[0]
@@ -243,7 +243,7 @@ describe('processing handler: working values and event unchanged', () => {
     expect(detailRaw()).not.toContain('FreeText')
   })
 
-  it('[RED] event Detail is identical whether config lookup succeeds or fails', async () => {
+  it('event Detail is identical whether config lookup succeeds or fails', async () => {
     mockAnalyze.mockResolvedValue({ ...base, vendorName: 'Acme' })
     await run()
     const ok = JSON.parse(detailRaw())
@@ -262,7 +262,7 @@ describe('processing handler: working values and event unchanged', () => {
 })
 
 describe('processing handler: fail-safe (D3)', () => {
-  it('[RED] config query rejects: document saved once, event emitted, no vendorMatch, warning logged', async () => {
+  it('config query rejects: document saved once, event emitted, no vendorMatch, warning logged', async () => {
     ddbMock.on(QueryCommand).rejects(new Error('ProvisionedThroughputExceeded'))
     mockAnalyze.mockResolvedValue({ ...base, vendorName: 'acme-supplies' })
     await run()
@@ -277,7 +277,7 @@ describe('processing handler: fail-safe (D3)', () => {
     expect(warn).toHaveBeenCalled()
   })
 
-  it('[RED] config failure does not drop other observations (originalOutput still written once A1 lands)', async () => {
+  it('config failure does not drop other observations (originalOutput still written once A1 lands)', async () => {
     ddbMock.on(QueryCommand).rejects(new Error('boom'))
     mockAnalyze.mockResolvedValue({ ...base, vendorName: 'acme-supplies' })
     await run()
@@ -308,7 +308,7 @@ describe('processing handler: fail-safe (D3)', () => {
     expect(putItems()[0].status).toBe('processed')
   })
 
-  it('[RED] malformed vendor rows in the config (null aliases, no label) do not break the save', async () => {
+  it('malformed vendor rows in the config (null aliases, no label) do not break the save', async () => {
     ddbMock.on(QueryCommand).resolves({
       Items: [{ tenantId: 't1', sk: 'VENDOR#v1', label: null, aliases: null }, { tenantId: 't1', sk: 'VENDOR#v2', aliases: 'x' }],
     })

@@ -11,7 +11,7 @@
  *   - never throws, including for hostile vendor rows.
  * Loaded with require() so each test fails individually.
  *
- * [RED] feature absent today (A1 module also absent in this stacked branch => "Cannot find module" until A1 lands;
+ * feature absent today (A1 module also absent in this stacked branch => "Cannot find module" until A1 lands;
  * after A1 the failure is `vendorMatch` undefined).
  */
 import { logger } from '../../lambdas/shared/utils/logger'

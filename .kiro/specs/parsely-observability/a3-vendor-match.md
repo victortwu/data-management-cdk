@@ -38,3 +38,9 @@ Resolving the vendor to a configured id (held back until A7 decides). Fuzzy matc
 - On reclassify, if the config lookup or observations fail, a stale `vendorMatch` is removed from the saved item.
 - Normalization is trim plus lowercase only; non-string vendor gives `None`.
 - To verify: the processing and documents Lambdas can read the config table (IAM). QE checks with `cdk synth` in VERIFY.
+
+## Review decisions (2026-12-21)
+
+- Two config reads per document (`buildBedrockPrompt` for the prompt, `getVendorConfig` for matching) are kept on purpose: the prompt build throws on a read failure, the matching read must never fail a document. A config edit between the two reads can mislabel one document's `vendorMatch`. Accepted: measurement only, one extra projected read. Folding them into one read needs the prompt build to become non-fatal, which is a behavior change outside A3.
+- `vendorMatch` shares the 16 KB observation cap: an oversize `originalOutput` drops every observation, `vendorMatch` included. Accepted (same rule as D3).
+- A throw inside `matchVendor` also drops the other observations for that document (one try/catch in `buildObservations`). Accepted: rows are read defensively, so a throw is not expected.

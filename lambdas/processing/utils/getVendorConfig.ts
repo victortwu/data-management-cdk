@@ -20,6 +20,9 @@ export const getVendorConfig = async (
           TableName: CONFIG_TABLE,
           KeyConditionExpression: 'tenantId = :tid AND begins_with(sk, :prefix)',
           ExpressionAttributeValues: { ':tid': tenantId, ':prefix': 'VENDOR#' },
+          // Only what matchVendor reads. `#label` is aliased to stay clear of reserved words.
+          ProjectionExpression: '#sk, #label, aliases',
+          ExpressionAttributeNames: { '#sk': 'sk', '#label': 'label' },
           ExclusiveStartKey: startKey,
         }),
       )
