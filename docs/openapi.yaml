@@ -656,6 +656,23 @@ components:
             flagReason: { type: string }
             reviewReason: { type: string, description: Set when the document needs review. }
             capturedAt: { type: string, format: date-time, description: When the output was stored. }
+        processingContext:
+          type: object
+          readOnly: true
+          description: >-
+            How the document was classified, for comparing runs. Holds no document or prompt text.
+            Written by processing and by single-document `reclassify` (which replaces it). PATCH
+            cannot change it. Each field is omitted when it could not be determined. Absent on
+            documents classified before this field existed, on pre-classified uploads and on
+            `processing_error` records.
+          properties:
+            modelId: { type: string, description: Model identifier of the classifier. }
+            promptHash: { type: string, description: First 12 hex characters of the SHA-256 of the system prompt. }
+            inputChars: { type: integer, description: Length of the extracted text before the input cap. }
+            inputTruncated: { type: boolean, description: True when the text was longer than the input cap and was cut. }
+            outputParsed: { type: boolean, description: False when the model reply contained no JSON object. }
+            latencyMs: { type: integer, description: Wall-clock milliseconds of the model call. }
+            stopReason: { type: string, description: 'Why the model stopped, as the provider reports it (for example `end_turn`, or `max_tokens` when the output cap was hit). Omitted when the provider reports none.' }
         typeDate: { type: string, description: 'Index sort key `{documentType}#{documentDate}`.' }
         vendorDate: { type: string, description: 'Index sort key `{vendorName}#{documentDate}`.' }
         statusDate: { type: string, description: 'Index sort key `{status}#{timestamp}`.' }
@@ -720,7 +737,8 @@ components:
           description: |
             Documented values are `emit-only` and `reclassify`. The value is not validated: the
             handler takes the `reclassify` path only for exactly `reclassify` and falls back to
-            `emit-only` for any other value.
+            `emit-only` for any other value. `reclassify` also rewrites `originalOutput` and
+            `processingContext` from the new run; `emit-only` leaves them unchanged.
     ReprocessEmitResponse:
       type: object
       required: [documentId, mode, emitted]
