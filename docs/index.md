@@ -14,6 +14,7 @@ Parsely is a multi-tenant document intelligence backend on AWS. It ingests docum
 4. Bedrock (Amazon Nova Lite, temperature 0) classifies the document and extracts metadata. The adapter layer also supports other LLM providers.
 5. Metadata goes to DynamoDB and files go to the processed bucket. The archive Lambda copies originals to a Glacier bucket.
 6. The processing Lambda publishes a `DocumentProcessed` event (source `parsely.processing`) to the default event bus. Subscribe with an EventBridge rule to build integrations.
+7. Each document item also keeps what the model first returned (`originalOutput`) and how it was classified (`processingContext`: model id, prompt hash, input size, latency, stop reason). Edits through `PATCH` never change them; `reclassify` rewrites them. Documents processed before this was added have neither attribute, and they are skipped by any quality measurement. If DynamoDB rejects an item because of these attributes, the document is saved without them.
 
 ## Stacks
 

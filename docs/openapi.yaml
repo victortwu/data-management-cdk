@@ -733,7 +733,8 @@ components:
           description: |
             Documented values are `emit-only` and `reclassify`. The value is not validated: the
             handler takes the `reclassify` path only for exactly `reclassify` and falls back to
-            `emit-only` for any other value.
+            `emit-only` for any other value. `reclassify` also rewrites `originalOutput` and
+            `processingContext` from the new run; `emit-only` leaves them unchanged.
     ReprocessEmitResponse:
       type: object
       required: [documentId, mode, emitted]

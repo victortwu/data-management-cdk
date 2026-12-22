@@ -35,21 +35,21 @@ beforeEach(() => {
 afterEach(() => warn.mockRestore())
 
 describe('promptHash (pure)', () => {
-  it('[RED] known vector: sha256("abc") first 12 hex', () => {
+  it('known vector: sha256("abc") first 12 hex', () => {
     expect(ph().promptHash('abc')).toBe('ba7816bf8f01')
   })
-  it('[RED] 12 lowercase hex chars; equal prompts match; different prompts differ', () => {
+  it('12 lowercase hex chars; equal prompts match; different prompts differ', () => {
     const h = ph().promptHash
     expect(h('prompt A')).toMatch(/^[0-9a-f]{12}$/)
     expect(h('prompt A')).toBe(h('prompt A'))
     expect(h('prompt A')).not.toBe(h('prompt B'))
   })
-  it('[RED] one-character change (trailing space/newline) changes the hash', () => {
+  it('one-character change (trailing space/newline) changes the hash', () => {
     const h = ph().promptHash
     expect(h('p')).not.toBe(h('p '))
     expect(h('p')).not.toBe(h('p\n'))
   })
-  it('[RED] hashes UTF-8 bytes of non-ASCII text and a 1 MB prompt', () => {
+  it('hashes UTF-8 bytes of non-ASCII text and a 1 MB prompt', () => {
     expect(ph().promptHash('café 日本語 😀')).toBe(sha12('café 日本語 😀'))
     const big = 'x'.repeat(1024 * 1024)
     expect(ph().promptHash(big)).toBe(sha12(big))
@@ -57,7 +57,7 @@ describe('promptHash (pure)', () => {
 })
 
 describe('buildObservations: processingContext', () => {
-  it('[RED] all six fields with correct values and types', () => {
+  it('all six fields with correct values and types', () => {
     const { processingContext: pc } = bo().buildObservations(base)
     expect(pc).toEqual({
       modelId: 'm-1',
@@ -69,21 +69,21 @@ describe('buildObservations: processingContext', () => {
     })
   })
 
-  it('[RED] truncation boundary: 12000 chars not truncated, 12001 truncated, inputChars exact', () => {
+  it('truncation boundary: 12000 chars not truncated, 12001 truncated, inputChars exact', () => {
     const a = bo().buildObservations({ ...base, extractedText: 'x'.repeat(12000) }).processingContext
     const b = bo().buildObservations({ ...base, extractedText: 'x'.repeat(12001) }).processingContext
     expect(a).toMatchObject({ inputChars: 12000, inputTruncated: false })
     expect(b).toMatchObject({ inputChars: 12001, inputTruncated: true })
   })
 
-  it('[RED] empty text: inputChars 0, not truncated (empty string is a value, not missing)', () => {
+  it('empty text: inputChars 0, not truncated (empty string is a value, not missing)', () => {
     expect(bo().buildObservations({ ...base, extractedText: '' }).processingContext).toMatchObject({
       inputChars: 0,
       inputTruncated: false,
     })
   })
 
-  it('[RED] inputChars counts String.length (UTF-16 units), before the cap', () => {
+  it('inputChars counts String.length (UTF-16 units), before the cap', () => {
     const t = '😀'.repeat(6001) // length 12002
     expect(bo().buildObservations({ ...base, extractedText: t }).processingContext).toMatchObject({
       inputChars: 12002,
@@ -96,7 +96,7 @@ describe('buildObservations: processingContext', () => {
     ['null', null],
     ['number', 123],
     ['object', { a: 1 }],
-  ])('[RED] extractedText %s: inputChars and inputTruncated omitted, other fields kept, no throw', (_n, v) => {
+  ])('extractedText %s: inputChars and inputTruncated omitted, other fields kept, no throw', (_n, v) => {
     const pc = bo().buildObservations({ ...base, extractedText: v }).processingContext
     expect(pc).toBeDefined()
     expect(Object.keys(pc)).not.toContain('inputChars')
@@ -108,18 +108,18 @@ describe('buildObservations: processingContext', () => {
     ['undefined', undefined],
     ['null', null],
     ['empty', ''],
-  ])('[RED] modelId %s (old adapter without modelId): key omitted', (_n, v) => {
+  ])('modelId %s (old adapter without modelId): key omitted', (_n, v) => {
     const pc = bo().buildObservations({ ...base, modelId: v }).processingContext
     expect(Object.keys(pc)).not.toContain('modelId')
     expect(pc.promptHash).toBe(sha12(base.systemPrompt))
   })
 
-  it('[RED] systemPrompt missing: promptHash omitted', () => {
+  it('systemPrompt missing: promptHash omitted', () => {
     const pc = bo().buildObservations({ ...base, systemPrompt: undefined }).processingContext
     expect(Object.keys(pc)).not.toContain('promptHash')
   })
 
-  it('[RED] latencyMs 0 is kept; undefined, NaN, Infinity, negative, string are omitted', () => {
+  it('latencyMs 0 is kept; undefined, NaN, Infinity, negative, string are omitted', () => {
     expect(bo().buildObservations({ ...base, latencyMs: 0 }).processingContext.latencyMs).toBe(0)
     for (const v of [undefined, NaN, Infinity, -1, '5']) {
       const pc = bo().buildObservations({ ...base, latencyMs: v }).processingContext
@@ -127,7 +127,7 @@ describe('buildObservations: processingContext', () => {
     }
   })
 
-  it('[RED] outputParsed: false and true are copied; missing or non-boolean parsed omits the key', () => {
+  it('outputParsed: false and true are copied; missing or non-boolean parsed omits the key', () => {
     const f = bo().buildObservations({ ...base, analysis: { ...analysis, parsed: false } }).processingContext
     expect(f.outputParsed).toBe(false)
     for (const parsed of [undefined, null, 'false', 0]) {
@@ -136,30 +136,30 @@ describe('buildObservations: processingContext', () => {
     }
   })
 
-  it('[RED] result without `parsed` at all: outputParsed omitted, rest present', () => {
+  it('result without `parsed` at all: outputParsed omitted, rest present', () => {
     const { parsed: _p, ...noParsed } = analysis
     const pc = bo().buildObservations({ ...base, analysis: noParsed }).processingContext
     expect(Object.keys(pc).sort()).toEqual(['inputChars', 'inputTruncated', 'latencyMs', 'modelId', 'promptHash'])
   })
 
-  it('[RED] no sources at all: processingContext is undefined (not {})', () => {
+  it('no sources at all: processingContext is undefined (not {})', () => {
     const { parsed: _p, ...noParsed } = analysis
     expect(bo().buildObservations({ analysis: noParsed }).processingContext).toBeUndefined()
   })
 
-  it('[RED] no undefined values inside processingContext', () => {
+  it('no undefined values inside processingContext', () => {
     const pc = bo().buildObservations({ analysis, modelId: 'm' }).processingContext
     expect(Object.values(pc)).not.toContain(undefined)
   })
 
-  it('[RED] `parsed` never leaks into originalOutput', () => {
+  it('`parsed` never leaks into originalOutput', () => {
     const out = bo().buildObservations(base)
     expect(out.originalOutput).toBeDefined()
     expect(Object.keys(out.originalOutput)).not.toContain('parsed')
     expect(JSON.stringify(out.originalOutput)).not.toContain('parsed')
   })
 
-  it('[RED] raw systemPrompt and extractedText text are never stored, only hash and counts', () => {
+  it('raw systemPrompt and extractedText text are never stored, only hash and counts', () => {
     const out = bo().buildObservations({
       ...base,
       systemPrompt: 'SECRET-PROMPT-TEXT',
@@ -170,7 +170,7 @@ describe('buildObservations: processingContext', () => {
     expect(s).not.toContain('SECRET-DOCUMENT-TEXT')
   })
 
-  it('[RED] 1 MB systemPrompt and 1 MB text do not trip the 16 KB size guard (only hash/counts stored)', () => {
+  it('1 MB systemPrompt and 1 MB text do not trip the 16 KB size guard (only hash/counts stored)', () => {
     const out = bo().buildObservations({
       ...base,
       systemPrompt: 'p'.repeat(1024 * 1024),
@@ -183,7 +183,7 @@ describe('buildObservations: processingContext', () => {
 })
 
 describe('buildObservations: processingContext never throws', () => {
-  it('[RED] analysis whose `parsed` getter throws: returns an object, does not throw', () => {
+  it('analysis whose `parsed` getter throws: returns an object, does not throw', () => {
     const hostile: Record<string, unknown> = { documentType: 'financial', confidence: 'high' }
     Object.defineProperty(hostile, 'parsed', {
       enumerable: true,
@@ -198,7 +198,7 @@ describe('buildObservations: processingContext never throws', () => {
     expect(typeof out).toBe('object')
   })
 
-  it('[RED] extractedText with throwing length getter / hostile prompt: no throw', () => {
+  it('extractedText with throwing length getter / hostile prompt: no throw', () => {
     const t = {
       get length(): number {
         throw new Error('boom')
@@ -207,7 +207,7 @@ describe('buildObservations: processingContext never throws', () => {
     expect(() => bo().buildObservations({ ...base, extractedText: t, systemPrompt: Symbol('x') })).not.toThrow()
   })
 
-  it('[RED] null analysis with A2 inputs: returns an object, does not throw', () => {
+  it('null analysis with A2 inputs: returns an object, does not throw', () => {
     let out: any
     expect(() => {
       out = bo().buildObservations({ ...base, analysis: null })

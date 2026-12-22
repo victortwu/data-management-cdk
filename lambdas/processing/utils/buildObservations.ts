@@ -66,8 +66,8 @@ const buildProcessingContext = ({
  * returns `{}` so the document is saved without observations.
  */
 export const buildObservations = (input: ObservationInput): Observations => {
-  const { analysis, reviewReason } = input
   try {
+    const { analysis, reviewReason } = input
     const fields = Object.fromEntries(
       [...MODEL_FIELDS.map((k) => [k, analysis[k]] as const), ['reviewReason', reviewReason] as const],
     )

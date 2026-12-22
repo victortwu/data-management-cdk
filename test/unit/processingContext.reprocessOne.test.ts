@@ -54,7 +54,7 @@ beforeEach(() => {
 afterEach(() => warn.mockRestore())
 
 describe('reprocessOne reclassify: processingContext', () => {
-  it('[RED] writes a fresh processingContext replacing the stale one', async () => {
+  it('writes a fresh processingContext replacing the stale one', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc, processingContext: stale } })
     mockAnalyze.mockImplementation(async () => { await new Promise((r) => setTimeout(r, 30)); return { ...good } })
     const res = await reprocessOne(TENANT, DOC_ID, ev({ mode: 'reclassify' }), ddb)
@@ -73,14 +73,14 @@ describe('reprocessOne reclassify: processingContext', () => {
     expect(pc.latencyMs).toBeGreaterThanOrEqual(20)
   })
 
-  it('[RED] old item without processingContext gets one', async () => {
+  it('old item without processingContext gets one', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc } })
     mockAnalyze.mockResolvedValue({ ...good })
     await reprocessOne(TENANT, DOC_ID, ev({ mode: 'reclassify' }), ddb)
     expect(putItem().processingContext).toBeDefined()
   })
 
-  it('[RED] stored text of 12001 chars: inputTruncated true, inputChars exact', async () => {
+  it('stored text of 12001 chars: inputTruncated true, inputChars exact', async () => {
     text = 'x'.repeat(12001)
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc } })
     mockAnalyze.mockResolvedValue({ ...good })
@@ -88,7 +88,7 @@ describe('reprocessOne reclassify: processingContext', () => {
     expect(putItem().processingContext).toMatchObject({ inputChars: 12001, inputTruncated: true })
   })
 
-  it('[RED] parse-failure reclassify: outputParsed false recorded', async () => {
+  it('parse-failure reclassify: outputParsed false recorded', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc } })
     mockAnalyze.mockResolvedValue({ documentType: 'unknown', confidence: 'low', flagReason: 'Failed to parse response', parsed: false })
     await reprocessOne(TENANT, DOC_ID, ev({ mode: 'reclassify' }), ddb)
@@ -96,7 +96,7 @@ describe('reprocessOne reclassify: processingContext', () => {
     expect(putItem().processingContext.outputParsed).toBe(false)
   })
 
-  it('[RED] `parsed` is not copied to the Put Item top level or the emitted event', async () => {
+  it('`parsed` is not copied to the Put Item top level or the emitted event', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc } })
     mockAnalyze.mockResolvedValue({ ...good, parsed: false })
     await reprocessOne(TENANT, DOC_ID, ev({ mode: 'reclassify' }), ddb)
@@ -107,7 +107,7 @@ describe('reprocessOne reclassify: processingContext', () => {
     expect(raw).not.toContain('processingContext')
   })
 
-  it('[RED] builder failure: doc still saved, event emitted, stale processingContext not kept', async () => {
+  it('builder failure: doc still saved, event emitted, stale processingContext not kept', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc, processingContext: stale } })
     const hostile: Record<string, unknown> = { ...good }
     Object.defineProperty(hostile, 'parsed', { enumerable: true, get() { throw new Error('getter boom') } })

@@ -6,8 +6,7 @@ import { respond } from '../../shared/utils/respond'
 import { fetchExtractedText } from '../utils/fetchExtractedText'
 import { emitDocumentProcessedEvent } from '../../processing/utils/emitDocumentProcessedEvent'
 import { buildBedrockPrompt } from '../../processing/utils/buildBedrockPrompt'
-import { withoutObservations } from '../../processing/utils/buildObservations'
-import { safeObservations } from '../../processing/utils/safeObservations'
+import { buildObservations, withoutObservations } from '../../processing/utils/buildObservations'
 import { saveMetadata } from '../../processing/utils/saveMetadata'
 import { createBedrockAdapter } from '../../processing/adapters/bedrock'
 import type { DocumentRecord, DocumentStatus } from '../../processing/types'
@@ -107,7 +106,7 @@ export const reprocessOne = async (
       tags: [analysis.documentType, analysis.subType, analysis.vendorName].filter(
         Boolean,
       ) as string[],
-      ...safeObservations({ analysis, reviewReason, systemPrompt, extractedText, modelId: llm.modelId, latencyMs }),
+      ...buildObservations({ analysis, reviewReason, systemPrompt, extractedText, modelId: llm.modelId, latencyMs }),
     }
     await saveMetadata(tenantId, updated, ddb)
 

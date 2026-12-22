@@ -4,7 +4,7 @@
  * ASSUMPTIONS: processingContext is a top-level attribute of the same single Put Item.
  *   The adapter mock exposes `modelId` through a getter (the handler creates the adapter once at import).
  *   latencyMs is measured around llm.analyze; promptHash from the string returned by buildBedrockPrompt.
- * [RED] feature absent. [GUARD] passes today, must stay green.
+ * feature absent. [GUARD] passes today, must stay green.
  */
 import { createHash } from 'crypto'
 import { S3Client } from '@aws-sdk/client-s3'
@@ -74,7 +74,7 @@ beforeEach(() => {
 afterEach(() => warn.mockRestore())
 
 describe('processing handler: processingContext persisted', () => {
-  it('[RED] single Put Item has all six fields with correct values and types', async () => {
+  it('single Put Item has all six fields with correct values and types', async () => {
     mockAnalyze.mockImplementation(async () => {
       await new Promise((r) => setTimeout(r, 40))
       return { ...good }
@@ -97,14 +97,14 @@ describe('processing handler: processingContext persisted', () => {
     expect(Number.isInteger(pc.latencyMs)).toBe(true)
   })
 
-  it('[RED] adapter called with the exact (text, systemPrompt) the hash is computed from', async () => {
+  it('adapter called with the exact (text, systemPrompt) the hash is computed from', async () => {
     mockAnalyze.mockResolvedValue({ ...good })
     await run()
     expect(mockAnalyze).toHaveBeenCalledWith('Acme Supplies receipt text', 'SYSTEM PROMPT v1')
     expect(putItems()[0].processingContext.promptHash).toBe(sha12(mockAnalyze.mock.calls[0][1]))
   })
 
-  it('[RED] two different prompts give two different hashes; same prompt gives the same hash', async () => {
+  it('two different prompts give two different hashes; same prompt gives the same hash', async () => {
     mockAnalyze.mockResolvedValue({ ...good })
     mockPrompt = 'PROMPT ONE'
     await run()
@@ -117,7 +117,7 @@ describe('processing handler: processingContext persisted', () => {
     expect(a).toBe(c)
   })
 
-  it('[RED] truncation boundary: 12000 chars => false, 12001 => true, inputChars exact (cap value unchanged)', async () => {
+  it('truncation boundary: 12000 chars => false, 12001 => true, inputChars exact (cap value unchanged)', async () => {
     mockAnalyze.mockResolvedValue({ ...good })
     mockText = 'x'.repeat(12000)
     await run()
@@ -128,7 +128,7 @@ describe('processing handler: processingContext persisted', () => {
     expect(b).toMatchObject({ inputChars: 12001, inputTruncated: true })
   })
 
-  it('[RED] empty extracted text: inputChars 0, not truncated; document still saved', async () => {
+  it('empty extracted text: inputChars 0, not truncated; document still saved', async () => {
     mockText = ''
     mockAnalyze.mockResolvedValue({ ...good })
     await run()
@@ -136,7 +136,7 @@ describe('processing handler: processingContext persisted', () => {
     expect(putItems()[0].processingContext).toMatchObject({ inputChars: 0, inputTruncated: false })
   })
 
-  it('[RED] 200 KB text: inputChars exact, only counts stored (item stays small)', async () => {
+  it('200 KB text: inputChars exact, only counts stored (item stays small)', async () => {
     mockText = 'y'.repeat(200 * 1024)
     mockAnalyze.mockResolvedValue({ ...good })
     await run()
@@ -146,7 +146,7 @@ describe('processing handler: processingContext persisted', () => {
     expect(JSON.stringify(item.processingContext).length).toBeLessThan(500)
   })
 
-  it('[RED] outputParsed false when the adapter reports parsed:false (no-JSON fallback), doc is needs_review', async () => {
+  it('outputParsed false when the adapter reports parsed:false (no-JSON fallback), doc is needs_review', async () => {
     mockAnalyze.mockResolvedValue({
       documentType: 'unknown', confidence: 'low', flagReason: 'Failed to parse response', parsed: false,
     })
@@ -157,7 +157,7 @@ describe('processing handler: processingContext persisted', () => {
     expect(item.processingContext.outputParsed).toBe(false)
   })
 
-  it('[RED] old mock adapter without modelId: modelId key omitted, other fields present, no undefined', async () => {
+  it('old mock adapter without modelId: modelId key omitted, other fields present, no undefined', async () => {
     mockModelId = undefined
     mockAnalyze.mockResolvedValue({ ...good })
     await run()
@@ -168,7 +168,7 @@ describe('processing handler: processingContext persisted', () => {
     expect(pc.promptHash).toBe(sha12('SYSTEM PROMPT v1'))
   })
 
-  it('[RED] result without `parsed` (old adapter): outputParsed omitted, rest present', async () => {
+  it('result without `parsed` (old adapter): outputParsed omitted, rest present', async () => {
     const { parsed: _p, ...noParsed } = good
     mockAnalyze.mockResolvedValue(noParsed)
     await run()
@@ -178,7 +178,7 @@ describe('processing handler: processingContext persisted', () => {
     expect(pc.modelId).toBe('test-model-1')
   })
 
-  it('[RED] wrong tenant: item under key tenant, context holds no tenant id', async () => {
+  it('wrong tenant: item under key tenant, context holds no tenant id', async () => {
     mockAnalyze.mockResolvedValue({ ...good })
     await run('uploads/t2/b9/receipt.txt')
     const item = putItems()[0]
@@ -187,7 +187,7 @@ describe('processing handler: processingContext persisted', () => {
     expect(JSON.stringify(item.processingContext)).not.toMatch(/t1|t2/)
   })
 
-  it('[RED] pending upload record (not pre-classified) is analysed and gets processingContext', async () => {
+  it('pending upload record (not pre-classified) is analysed and gets processingContext', async () => {
     mockDocumentId = 'doc-pending'
     ddbMock.on(GetCommand).resolves({ Item: { documentId: 'doc-pending', status: 'pending' } })
     mockAnalyze.mockResolvedValue({ ...good })
@@ -198,7 +198,7 @@ describe('processing handler: processingContext persisted', () => {
 })
 
 describe('processing handler: no leak of `parsed`', () => {
-  it('[RED] Put Item has no top-level `parsed`, originalOutput has none, but context exists', async () => {
+  it('Put Item has no top-level `parsed`, originalOutput has none, but context exists', async () => {
     mockAnalyze.mockResolvedValue({ ...good, parsed: false })
     await run()
     const item = putItems()[0]

@@ -4,7 +4,7 @@
  *   LlmAdapter.modelId?: string (bedrock: the modelId arg; ollama/openai: the `model` arg;
  *   createLlmAdapter(): LLM_MODEL_ID or 'us.amazon.nova-lite-v1:0' for bedrock).
  *   parseJsonResponse sets `parsed` false on the no-JSON branch, true otherwise.
- * [RED] feature absent today. [GUARD] characterization of current behavior, passes today.
+ * feature absent today. [GUARD] characterization of current behavior, passes today.
  * fetch and the Bedrock client are stubbed; nothing leaves the process.
  */
 import { readFileSync } from 'fs'
@@ -32,10 +32,10 @@ beforeEach(() => {
 const GOOD = { documentType: 'financial', subType: 'receipt', confidence: 'high', vendorName: 'acme' }
 
 describe('MAX_INPUT_CHARS constant', () => {
-  it('[RED] is exported and equals 12000 (cap value unchanged)', () => {
+  it('is exported and equals 12000 (cap value unchanged)', () => {
     expect(maxChars()).toBe(12000)
   })
-  it('[RED] literal 12000 no longer repeated in bedrock/ollama/openai adapters', () => {
+  it('literal 12000 no longer repeated in bedrock/ollama/openai adapters', () => {
     for (const f of ['bedrock', 'ollama', 'openai']) {
       const src = readFileSync(join(__dirname, '../../lambdas/processing/adapters', `${f}.ts`), 'utf8')
       expect(src).not.toMatch(/12000/)
@@ -45,7 +45,7 @@ describe('MAX_INPUT_CHARS constant', () => {
 })
 
 describe('parseJsonResponse: parsed flag', () => {
-  it('[RED] no JSON object: parsed:false, other fields identical to today', () => {
+  it('no JSON object: parsed:false, other fields identical to today', () => {
     expect(parseJsonResponse('no json here')).toEqual({
       documentType: 'unknown',
       confidence: 'low',
@@ -57,15 +57,15 @@ describe('parseJsonResponse: parsed flag', () => {
     const { parsed: _p, ...rest } = parseJsonResponse('no json here') as any
     expect(rest).toEqual({ documentType: 'unknown', confidence: 'low', flagReason: 'Failed to parse response' })
   })
-  it('[RED] valid JSON: parsed:true, fields otherwise identical', () => {
+  it('valid JSON: parsed:true, fields otherwise identical', () => {
     expect(parseJsonResponse(JSON.stringify(GOOD))).toEqual({
       documentType: 'financial', subType: 'receipt', vendorName: 'acme', confidence: 'high', parsed: true,
     })
   })
-  it('[RED] JSON inside a markdown fence is parsed:true', () => {
+  it('JSON inside a markdown fence is parsed:true', () => {
     expect(parseJsonResponse('```json\n' + JSON.stringify(GOOD) + '\n```')).toMatchObject({ parsed: true, documentType: 'financial' })
   })
-  it('[RED] empty-object reply "{}" is a found JSON object: parsed:true with defaults', () => {
+  it('empty-object reply "{}" is a found JSON object: parsed:true with defaults', () => {
     expect(parseJsonResponse('{}')).toEqual({ documentType: 'unknown', confidence: 'medium', parsed: true })
   })
   it('[GUARD] empty string reply: no JSON, low confidence fallback', () => {
@@ -83,7 +83,7 @@ describe('parseJsonResponse: parsed flag', () => {
 })
 
 describe('bedrock adapter modelId', () => {
-  it('[RED] bedrock adapter exposes the model id it was created with', () => {
+  it('bedrock adapter exposes the model id it was created with', () => {
     expect((createBedrockAdapter('model-b') as any).modelId).toBe('model-b')
   })
 })
@@ -107,12 +107,12 @@ describe('bedrock adapter: input cap and parsed', () => {
     const calls = bedrockMock.commandCalls(InvokeModelCommand).map((c) => JSON.parse(c.args[0].input.body as string).messages[0].content[0].text)
     expect(calls).toEqual([PREFIX + 'b'.repeat(12000), PREFIX + 'c'.repeat(11999), PREFIX])
   })
-  it('[RED] sent user text never exceeds prefix + MAX_INPUT_CHARS (uses the shared constant)', async () => {
+  it('sent user text never exceeds prefix + MAX_INPUT_CHARS (uses the shared constant)', async () => {
     bedrockMock.on(InvokeModelCommand).resolves({ body: okBody(GOOD) } as any)
     await createBedrockAdapter('m').analyze('z'.repeat(maxChars() + 500), 'S')
     expect(sentBedrock().messages[0].content[0].text.length).toBe(PREFIX.length + maxChars())
   })
-  it('[RED] result carries parsed:true for JSON, parsed:false for a non-JSON reply', async () => {
+  it('result carries parsed:true for JSON, parsed:false for a non-JSON reply', async () => {
     bedrockMock.on(InvokeModelCommand)
       .resolvesOnce({ body: okBody(GOOD) } as any)
       .resolvesOnce({ body: rawBody('sorry, cannot help') } as any)

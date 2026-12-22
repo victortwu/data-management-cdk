@@ -25,7 +25,7 @@ const resolve = (node: any): any => {
 }
 
 describe('docs/openapi.yaml: originalOutput', () => {
-  it('[RED] Document schema has an originalOutput object property marked readOnly', () => {
+  it('Document schema has an originalOutput object property marked readOnly', () => {
     const prop = spec.components.schemas.Document.properties.originalOutput
     expect(prop).toBeDefined()
     const schema = resolve(prop)
@@ -33,14 +33,14 @@ describe('docs/openapi.yaml: originalOutput', () => {
     expect(schema.type).toBe('object')
   })
 
-  it('[RED] originalOutput documents documentType, confidence and capturedAt', () => {
+  it('originalOutput documents documentType, confidence and capturedAt', () => {
     const schema = resolve(spec.components.schemas.Document.properties.originalOutput)
     expect(schema).toBeDefined()
     const props = Object.keys(schema?.properties ?? {})
     expect(props).toEqual(expect.arrayContaining(['documentType', 'confidence', 'capturedAt']))
   })
 
-  it('[RED] originalOutput is optional on Document (old items lack it)', () => {
+  it('originalOutput is optional on Document (old items lack it)', () => {
     expect(spec.components.schemas.Document.required).not.toContain('originalOutput')
     expect(spec.components.schemas.Document.properties.originalOutput).toBeDefined()
   })

@@ -14,7 +14,7 @@
  *     64 chars. Anything else (undefined, null, '', number, object, array, longer string) is omitted. Never null.
  *   - `stopReason` is NOT copied to the Put Item top level, originalOutput, or the event.
  *   - A missing or odd stop reason never fails processing.
- * [RED] fails today on a missing stopReason. [GUARD] omission and fail-safe cases pass today and must stay green.
+ * fails today on a missing stopReason. [GUARD] omission and fail-safe cases pass today and must stay green.
  * Bedrock client and fetch are stubbed; nothing leaves the process.
  */
 import { readFileSync } from 'fs'
@@ -97,14 +97,14 @@ describe('bedrock adapter: stopReason from the real response field', () => {
   const useReal = () => {
     ;(global as any).__useRealBedrock = true
   }
-  it('[RED] normal reply: stopReason "end_turn" is returned', async () => {
+  it('normal reply: stopReason "end_turn" is returned', async () => {
     useReal()
     bedrockMock.on(InvokeModelCommand).resolves({ body: novaBody(JSON.stringify(GOOD_JSON), 'end_turn') } as any)
     const r = (await createBedrockAdapter('m').analyze('t', 's')) as any
     expect(r.stopReason).toBe('end_turn')
     expect(r.documentType).toBe('financial')
   })
-  it('[RED] output cap hit: stopReason "max_tokens" is returned, verbatim', async () => {
+  it('output cap hit: stopReason "max_tokens" is returned, verbatim', async () => {
     useReal()
     bedrockMock.on(InvokeModelCommand).resolves({ body: novaBody('{"documentType":"fin', 'max_tokens') } as any)
     const r = (await createBedrockAdapter('m').analyze('t', 's')) as any
@@ -154,13 +154,13 @@ describe('ollama and openai adapters: equivalent provider field', () => {
   })
   const content = JSON.stringify(GOOD_JSON)
 
-  it('[RED] ollama: done_reason "stop" and "length" are returned verbatim', async () => {
+  it('ollama: done_reason "stop" and "length" are returned verbatim', async () => {
     fetchMock.mockResolvedValueOnce({ json: async () => ({ message: { content }, done: true, done_reason: 'stop' }) })
     fetchMock.mockResolvedValueOnce({ json: async () => ({ message: { content: '{"documentType":"f' }, done: true, done_reason: 'length' }) })
     expect(((await createOllamaAdapter('http://s', 'm').analyze('t', 's')) as any).stopReason).toBe('stop')
     expect(((await createOllamaAdapter('http://s', 'm').analyze('t', 's')) as any).stopReason).toBe('length')
   })
-  it('[RED] ollama: no done_reason or null => key omitted (null case asserted after a present case so it cannot pass vacuously)', async () => {
+  it('ollama: no done_reason or null => key omitted (null case asserted after a present case so it cannot pass vacuously)', async () => {
     fetchMock.mockResolvedValueOnce({ json: async () => ({ message: { content }, done_reason: 'stop' }) })
     fetchMock.mockResolvedValueOnce({ json: async () => ({ message: { content } }) })
     fetchMock.mockResolvedValueOnce({ json: async () => ({ message: { content }, done_reason: null }) })
@@ -168,13 +168,13 @@ describe('ollama and openai adapters: equivalent provider field', () => {
     expect(Object.keys(await createOllamaAdapter('http://s', 'm').analyze('t', 's'))).not.toContain('stopReason')
     expect(Object.keys(await createOllamaAdapter('http://s', 'm').analyze('t', 's'))).not.toContain('stopReason')
   })
-  it('[RED] openai: choices[0].finish_reason "stop" and "length" are returned verbatim', async () => {
+  it('openai: choices[0].finish_reason "stop" and "length" are returned verbatim', async () => {
     fetchMock.mockResolvedValueOnce({ json: async () => ({ choices: [{ message: { content }, finish_reason: 'stop' }] }) })
     fetchMock.mockResolvedValueOnce({ json: async () => ({ choices: [{ message: { content: '{"documentType":"f' }, finish_reason: 'length' }] }) })
     expect(((await createOpenAiAdapter('http://s', 'k', 'm').analyze('t', 's')) as any).stopReason).toBe('stop')
     expect(((await createOpenAiAdapter('http://s', 'k', 'm').analyze('t', 's')) as any).stopReason).toBe('length')
   })
-  it('[RED] openai: missing finish_reason, null, or empty choices => key omitted', async () => {
+  it('openai: missing finish_reason, null, or empty choices => key omitted', async () => {
     fetchMock.mockResolvedValueOnce({ json: async () => ({ choices: [{ message: { content }, finish_reason: 'stop' }] }) })
     fetchMock.mockResolvedValueOnce({ json: async () => ({ choices: [{ message: { content } }] }) })
     fetchMock.mockResolvedValueOnce({ json: async () => ({ choices: [{ message: { content }, finish_reason: null }] }) })
@@ -191,7 +191,7 @@ describe('buildObservations: stopReason in processingContext', () => {
   const build = (stopReason: unknown) =>
     buildObservations({ analysis: { ...good, stopReason } as any, systemPrompt: 'P', extractedText: 'abc', modelId: 'm', latencyMs: 5 })
 
-  it('[RED] string stopReason is stored next to the six existing fields', () => {
+  it('string stopReason is stored next to the six existing fields', () => {
     const o = build('max_tokens')
     expect(o.processingContext).toEqual({
       modelId: 'm', promptHash: expect.any(String), inputChars: 3, inputTruncated: false,
@@ -208,10 +208,10 @@ describe('buildObservations: stopReason in processingContext', () => {
     expect(Object.keys(o.processingContext!)).not.toContain('stopReason')
     expect(JSON.stringify(o)).not.toContain('"stopReason":null')
   })
-  it('[RED] 64-char string is kept (boundary)', () => {
+  it('64-char string is kept (boundary)', () => {
     expect(build('y'.repeat(64)).processingContext).toMatchObject({ stopReason: 'y'.repeat(64) })
   })
-  it('[RED] stopReason is not copied into originalOutput', () => {
+  it('stopReason is not copied into originalOutput', () => {
     const o = build('end_turn')
     expect(o.processingContext).toMatchObject({ stopReason: 'end_turn' })
     expect(Object.keys(o.originalOutput!)).not.toContain('stopReason')
@@ -233,13 +233,13 @@ describe('processing handler: stopReason persisted', () => {
   const putItems = () => ddbMock.commandCalls(PutCommand).map((c) => c.args[0].input.Item as any)
   const detail = () => JSON.parse(ebMock.commandCalls(PutEventsCommand)[0].args[0].input.Entries![0].Detail!)
 
-  it('[RED] Put Item processingContext.stopReason is the adapter value', async () => {
+  it('Put Item processingContext.stopReason is the adapter value', async () => {
     mockAnalyze.mockResolvedValue({ ...good, stopReason: 'end_turn' })
     await run()
     expect(putItems()).toHaveLength(1)
     expect(putItems()[0].processingContext.stopReason).toBe('end_turn')
   })
-  it('[RED] cap hit: "max_tokens" persisted together with outputParsed false', async () => {
+  it('cap hit: "max_tokens" persisted together with outputParsed false', async () => {
     mockAnalyze.mockResolvedValue({ documentType: 'unknown', confidence: 'low', flagReason: 'Failed to parse response', parsed: false, stopReason: 'max_tokens' })
     await run()
     expect(putItems()[0].status).toBe('needs_review')
@@ -277,7 +277,7 @@ describe('processing handler: stopReason persisted', () => {
     expect(Object.keys(item.processingContext)).not.toContain('stopReason')
     expect(JSON.stringify(item.processingContext).length).toBeLessThan(500)
   })
-  it('[RED] stopReason not at Put Item top level or in originalOutput; event Detail keys unchanged and carry no stop reason', async () => {
+  it('stopReason not at Put Item top level or in originalOutput; event Detail keys unchanged and carry no stop reason', async () => {
     mockAnalyze.mockResolvedValue({ ...good, stopReason: 'max_tokens' })
     await run()
     const item = putItems()[0]
@@ -312,7 +312,7 @@ describe('reprocessOne reclassify: stopReason', () => {
     s3Mock.on(GetObjectCommand).callsFake(async () => ({ Body: { transformToString: async () => 'ACME SUPPLIES NOTICE' } }) as any)
   })
 
-  it('[RED] reclassify writes the new stopReason, replacing the stale one', async () => {
+  it('reclassify writes the new stopReason, replacing the stale one', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc, processingContext: stale } })
     mockAnalyze.mockResolvedValue({ ...good, stopReason: 'end_turn' })
     const res = await reprocessOne(TENANT, DOC_ID, ev({ mode: 'reclassify' }), ddb)
@@ -338,7 +338,7 @@ describe('reprocessOne reclassify: stopReason', () => {
     expect(Object.keys(putItem().processingContext)).not.toContain('stopReason')
     expect(ebMock.commandCalls(PutEventsCommand)).toHaveLength(1)
   })
-  it('[RED] reclassify event Detail carries no stop reason', async () => {
+  it('reclassify event Detail carries no stop reason', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc } })
     mockAnalyze.mockResolvedValue({ ...good, stopReason: 'max_tokens' })
     await reprocessOne(TENANT, DOC_ID, ev({ mode: 'reclassify' }), ddb)
@@ -361,14 +361,14 @@ describe('docs/openapi.yaml: processingContext.stopReason', () => {
   const spec = yaml.load(readFileSync(join(__dirname, '..', '..', 'docs', 'openapi.yaml'), 'utf8'))
   const pc = () => spec.components.schemas.Document.properties.processingContext
 
-  it('[RED] stopReason is a string property of processingContext, not required', () => {
+  it('stopReason is a string property of processingContext, not required', () => {
     const prop = pc().properties.stopReason
     expect(prop).toBeDefined()
     expect(prop.type).toBe('string')
     expect(pc().required ?? []).not.toContain('stopReason')
     expect(String(prop.description ?? '').length).toBeGreaterThan(10)
   })
-  it('[RED] stopReason description names the cap-hit value max_tokens', () => {
+  it('stopReason description names the cap-hit value max_tokens', () => {
     expect(String(pc().properties.stopReason?.description)).toMatch(/max_tokens/)
   })
   it('[GUARD] the six existing processingContext properties are still documented', () => {
