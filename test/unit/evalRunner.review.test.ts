@@ -14,7 +14,7 @@ jest.mock('../../lambdas/processing/adapters', () => ({
 
 import { runEval } from '../../scripts/eval/harness'
 import { scoreRun } from '../../scripts/eval/score'
-import { formatSummary, buildReport } from '../../scripts/eval/report'
+import { formatSummary, buildReport, measuredNothing } from '../../scripts/eval/report'
 import { PROCESSING_ERROR_PREFIX } from '../../lambdas/processing/constants'
 
 const BETA = { stage: 'Beta', documentTable: 'Parsely-Beta-Documents', configTable: 'Parsely-Beta-Config' }
@@ -41,7 +41,7 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }))
 
 describe('file types the runner cannot run faithfully', () => {
-  it.each([['files/p.pdf'], ['files/i.png'], ['files/m.eml']])('%s is reported as unsupported and never reaches the model', async (file) => {
+  it.each([['files/p.pdf'], ['files/i.png'], ['files/m.eml'], ['files/s.xlsx'], ['files/s.xls']])('%s is reported as unsupported and never reaches the model', async (file) => {
     const out = await runEval({ entries: [entry('e1', file)], baseDir: dir, target: BETA })
     expect(out.results[0].error).toMatch(/unsupported/i)
     expect(mockAnalyze).not.toHaveBeenCalled()
@@ -87,6 +87,29 @@ describe('errors', () => {
   it('an entry with no scorable label and no result is a missing_event failure', () => {
     const score = scoreRun([entry('e1', 'files/a.txt', { labels: {} })], [])
     expect(score.failures).toEqual([{ id: 'e1', reason: 'missing_event' }])
+  })
+})
+
+describe('a run that measured nothing', () => {
+  const failure = (reason: 'error' | 'missing_event' | 'mismatch') => ({ id: 'x', reason })
+  const report = (failures: ReturnType<typeof failure>[]) => buildReport({ overall: { n: 0, correct: 0, accuracy: 0 }, fields: {}, vendors: {}, documentTypes: {}, failures } as never)
+  it('is true when every entry errored or produced no event', () => {
+    expect(measuredNothing(report([failure('error'), failure('missing_event')]), 2)).toBe(true)
+  })
+  it('is false when at least one entry produced a scored event', () => {
+    expect(measuredNothing(report([failure('error'), failure('mismatch')]), 2)).toBe(false)
+    expect(measuredNothing(report([failure('error')]), 2)).toBe(false)
+  })
+})
+
+describe('processing error prefix module', () => {
+  it('can be imported without the table environment variables being read', () => {
+    jest.isolateModules(() => {
+      delete process.env.DOCUMENT_TABLE
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { PROCESSING_ERROR_PREFIX: prefix } = require('../../lambdas/processing/constants/processingError')
+      expect(prefix).toBe('processing_error: ')
+    })
   })
 })
 
