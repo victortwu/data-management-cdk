@@ -45,7 +45,7 @@ describe('docs/openapi.yaml: originalOutput', () => {
     expect(spec.components.schemas.Document.properties.originalOutput).toBeDefined()
   })
 
-  it('[GUARD] PatchDocumentRequest does not offer originalOutput', () => {
+  it('PatchDocumentRequest does not offer originalOutput', () => {
     expect(Object.keys(spec.components.schemas.PatchDocumentRequest.properties)).not.toContain('originalOutput')
   })
 })

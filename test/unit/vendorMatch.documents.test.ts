@@ -7,7 +7,7 @@
  * When the config lookup fails on reclassify, a STALE vendorMatch carried over from the stored item must be removed
  * (same rule as stale originalOutput in A1, ambiguity V4).
  *
- * feature absent today. [GUARD] passes today and must stay green.
+ * feature absent today. passes today and must stay green.
  */
 process.env.CONFIG_TABLE = 'test-config-table'
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
@@ -171,7 +171,7 @@ describe('reprocessOne reclassify: fresh vendorMatch (D6)', () => {
     expect(warn).toHaveBeenCalled()
   })
 
-  it('[GUARD] QueryCommand resolves undefined (unstubbed): reclassify still 200 and saves', async () => {
+  it('QueryCommand resolves undefined (unstubbed): reclassify still 200 and saves', async () => {
     ddbMock.reset()
     ebMock.on(PutEventsCommand).resolves({})
     ddbMock.on(PutCommand).resolves({})
@@ -183,7 +183,7 @@ describe('reprocessOne reclassify: fresh vendorMatch (D6)', () => {
     expect(ebMock.commandCalls(PutEventsCommand)).toHaveLength(1)
   })
 
-  it('[GUARD] wrong tenant: 404, no config query, nothing classified or written', async () => {
+  it('wrong tenant: 404, no config query, nothing classified or written', async () => {
     ddbMock.on(GetCommand).resolves({})
     const res = await reprocessOne(OTHER_TENANT, DOC_ID, makeEvent({ mode: 'reclassify' }), ddb)
     expect(res.statusCode).toBe(404)
@@ -192,7 +192,7 @@ describe('reprocessOne reclassify: fresh vendorMatch (D6)', () => {
     expect(ddbMock.commandCalls(PutCommand)).toHaveLength(0)
   })
 
-  it('[GUARD] no extractedTextUri: 409, no config query, no write', async () => {
+  it('no extractedTextUri: 409, no config query, no write', async () => {
     const { extractedTextUri: _u, ...noText } = storedDoc
     ddbMock.on(GetCommand).resolves({ Item: noText })
     const res = await reprocessOne(TENANT, DOC_ID, makeEvent({ mode: 'reclassify' }), ddb)
@@ -204,7 +204,7 @@ describe('reprocessOne reclassify: fresh vendorMatch (D6)', () => {
 
 describe('reprocessOne emit-only: leaves vendorMatch alone', () => {
   it.each([['explicit', makeEvent({ mode: 'emit-only' })], ['default', makeEvent()]])(
-    '[GUARD] %s: no Put, no Update, no config query, no classification; event has no vendorMatch',
+    '%s: no Put, no Update, no config query, no classification; event has no vendorMatch',
     async (_n, ev) => {
       ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc } })
       const res = await reprocessOne(TENANT, DOC_ID, ev, ddb)

@@ -2,6 +2,7 @@ import { DynamoDBDocumentClient, UpdateCommand, GetCommand } from '@aws-sdk/lib-
 import { APIGatewayProxyHandlerV2WithJWTAuthorizer } from 'aws-lambda'
 import { DOCUMENT_TABLE } from '../constants'
 import { respond } from '../../shared/utils/respond'
+import { recordFieldCorrections } from '../utils/recordFieldCorrections'
 
 const EDITABLE_FIELDS = [
   'status',
@@ -67,13 +68,16 @@ export const patchDocument = async (
     updates.documentDate !== undefined ||
     updates.status !== undefined
 
+  // The pre-update values also feed the FieldCorrected metric, which compares `amounts` and `originalOutput`.
+  const needsCurrent = needsGsiUpdate || updates.amounts !== undefined
+
   let current: Record<string, unknown> = {}
-  if (needsGsiUpdate) {
+  if (needsCurrent) {
     const existing = await ddb.send(
       new GetCommand({
         TableName: DOCUMENT_TABLE,
         Key: { tenantId, documentId: id },
-        ProjectionExpression: 'documentType, vendorName, documentDate',
+        ProjectionExpression: 'documentType, vendorName, documentDate, amounts, originalOutput',
       }),
     )
     if (!existing.Item) return respond(404, { error: 'NOT_FOUND', message: 'Document not found' })
@@ -167,6 +171,8 @@ export const patchDocument = async (
       currentVersion,
     })
   }
+
+  await recordFieldCorrections(tenantId, current, updates, ddb)
 
   return respond(200, result.Attributes as Record<string, unknown>)
 }

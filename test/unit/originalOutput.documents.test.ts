@@ -11,7 +11,7 @@
  * (otherwise it no longer describes the output the working values came from; D6). See ambiguity A3
  * in the QE report.
  *
- * Test classes: feature absent today; [GUARD] passes today, must stay green.
+ * Test classes: feature absent today; passes today, must stay green.
  */
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import {
@@ -170,7 +170,7 @@ describe('reprocessOne reclassify: rewrites originalOutput (D6)', () => {
     expect(warn).toHaveBeenCalled()
   })
 
-  it('[GUARD] wrong tenant: 404, nothing classified or written', async () => {
+  it('wrong tenant: 404, nothing classified or written', async () => {
     ddbMock.on(GetCommand).resolves({})
 
     const res = await reprocessOne(OTHER_TENANT, DOC_ID, makeEvent({ mode: 'reclassify' }), ddb)
@@ -184,7 +184,7 @@ describe('reprocessOne reclassify: rewrites originalOutput (D6)', () => {
     expect(ddbMock.commandCalls(PutCommand)).toHaveLength(0)
   })
 
-  it('[GUARD] reclassify event Detail does not include observations', async () => {
+  it('reclassify event Detail does not include observations', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc } })
     mockAnalyze.mockResolvedValue({ ...newAnalysis })
 
@@ -197,7 +197,7 @@ describe('reprocessOne reclassify: rewrites originalOutput (D6)', () => {
 })
 
 describe('reprocessOne emit-only: leaves the item unchanged', () => {
-  it('[GUARD] item with originalOutput: no Put, no Update, no classification, event has no observations', async () => {
+  it('item with originalOutput: no Put, no Update, no classification, event has no observations', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc, originalOutput: staleOriginalOutput } })
 
     const res = await reprocessOne(TENANT, DOC_ID, makeEvent({ mode: 'emit-only' }), ddb)
@@ -210,7 +210,7 @@ describe('reprocessOne emit-only: leaves the item unchanged', () => {
     expect(raw).not.toContain('originalOutput')
   })
 
-  it('[GUARD] old item without originalOutput: succeeds and does not invent one', async () => {
+  it('old item without originalOutput: succeeds and does not invent one', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc } })
 
     const res = await reprocessOne(TENANT, DOC_ID, makeEvent(), ddb)
@@ -224,7 +224,7 @@ describe('reprocessOne emit-only: leaves the item unchanged', () => {
 describe('PATCH /documents/{id}: never changes originalOutput (D5)', () => {
   const ATTRS = ['originalOutput', 'processingContext', 'vendorMatch']
 
-  it.each(ATTRS)('[GUARD] body naming %s plus a valid field: SET list ignores it', async (attr) => {
+  it.each(ATTRS)('body naming %s plus a valid field: SET list ignores it', async (attr) => {
     ddbMock.on(UpdateCommand).resolves({ Attributes: { documentId: DOC_ID } })
 
     const res = await patchDocument(
@@ -241,21 +241,21 @@ describe('PATCH /documents/{id}: never changes originalOutput (D5)', () => {
     expect(JSON.stringify(input.ExpressionAttributeValues)).not.toContain('forged')
   })
 
-  it.each(ATTRS)('[GUARD] body with only %s: 400 and no write', async (attr) => {
+  it.each(ATTRS)('body with only %s: 400 and no write', async (attr) => {
     const res = await patchDocument(TENANT, DOC_ID, makeEvent({ [attr]: { documentType: 'x' } }), ddb)
 
     expect(res.statusCode).toBe(400)
     expect(ddbMock.commandCalls(UpdateCommand)).toHaveLength(0)
   })
 
-  it('[GUARD] dotted path "originalOutput.documentType" is not an editable field: 400', async () => {
+  it('dotted path "originalOutput.documentType" is not an editable field: 400', async () => {
     const res = await patchDocument(TENANT, DOC_ID, makeEvent({ 'originalOutput.documentType': 'x' }), ddb)
 
     expect(res.statusCode).toBe(400)
     expect(ddbMock.commandCalls(UpdateCommand)).toHaveLength(0)
   })
 
-  it('[GUARD] null originalOutput in body is also ignored (cannot be used to clear it)', async () => {
+  it('null originalOutput in body is also ignored (cannot be used to clear it)', async () => {
     ddbMock.on(UpdateCommand).resolves({ Attributes: { documentId: DOC_ID } })
 
     const res = await patchDocument(TENANT, DOC_ID, makeEvent({ originalOutput: null, reviewNotes: 'n' }), ddb)
@@ -266,7 +266,7 @@ describe('PATCH /documents/{id}: never changes originalOutput (D5)', () => {
     expect(input.UpdateExpression).not.toMatch(/REMOVE/)
   })
 
-  it('[GUARD] status change on an old item without originalOutput succeeds; update does not mention it', async () => {
+  it('status change on an old item without originalOutput succeeds; update does not mention it', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { documentType: 'financial', vendorName: 'v', documentDate: '2026-01-01' } })
     ddbMock.on(UpdateCommand).resolves({ Attributes: { documentId: DOC_ID, status: 'processed' } })
 
@@ -279,7 +279,7 @@ describe('PATCH /documents/{id}: never changes originalOutput (D5)', () => {
 })
 
 describe('keyword reprocess (POST /documents/reprocess): never touches originalOutput', () => {
-  it('[GUARD] UpdateCommand does not mention originalOutput / processingContext / vendorMatch', async () => {
+  it('UpdateCommand does not mention originalOutput / processingContext / vendorMatch', async () => {
     ddbMock
       .on(QueryCommand)
       .resolvesOnce({ Items: [] }) // tenant config
@@ -302,7 +302,7 @@ describe('keyword reprocess (POST /documents/reprocess): never touches originalO
 })
 
 describe('GET /documents/{id}: additive field', () => {
-  it('[GUARD] returns originalOutput unchanged when present', async () => {
+  it('returns originalOutput unchanged when present', async () => {
     ddbMock.on(GetCommand).resolves({
       Item: { documentId: DOC_ID, tenantId: TENANT, originalOutput: staleOriginalOutput },
     })
@@ -313,7 +313,7 @@ describe('GET /documents/{id}: additive field', () => {
     expect(JSON.parse(res.body).originalOutput).toEqual(staleOriginalOutput)
   })
 
-  it('[GUARD] old item: no originalOutput key invented', async () => {
+  it('old item: no originalOutput key invented', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { documentId: DOC_ID, tenantId: TENANT } })
 
     const res = await getDocument(TENANT, DOC_ID, ddb)

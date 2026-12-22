@@ -115,6 +115,8 @@ export class DataMgmtApiStack extends cdk.Stack {
         // `reclassify` reprocess mode re-runs the shared Bedrock classifier.
         LLM_PROVIDER: 'bedrock',
         LLM_MODEL_ID: llmModelId,
+        POWERTOOLS_SERVICE_NAME: 'api',
+        ENVIRONMENT: props.stage.stageName.toLowerCase(),
       },
     })
     documentTable.grantReadWriteData(documentsLambda)

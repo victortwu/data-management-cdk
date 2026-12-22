@@ -4,7 +4,7 @@
  *   LlmAdapter.modelId?: string (bedrock: the modelId arg; ollama/openai: the `model` arg;
  *   createLlmAdapter(): LLM_MODEL_ID or 'us.amazon.nova-lite-v1:0' for bedrock).
  *   parseJsonResponse sets `parsed` false on the no-JSON branch, true otherwise.
- * feature absent today. [GUARD] characterization of current behavior, passes today.
+ * feature absent today. characterization of current behavior, passes today.
  * fetch and the Bedrock client are stubbed; nothing leaves the process.
  */
 import { createOllamaAdapter } from '../../lambdas/processing/adapters/ollama'
@@ -48,7 +48,7 @@ describe('adapter modelId', () => {
       process.env.LLM_MODEL_ID = 'custom-model'
       expect((createLlmAdapter() as any).modelId).toBe('custom-model')
     })
-    it('[GUARD] none adapter still constructs and analyzes without throwing', async () => {
+    it('none adapter still constructs and analyzes without throwing', async () => {
       process.env.LLM_PROVIDER = 'none'
       await expect(createLlmAdapter().analyze('t', 'p')).resolves.toBeDefined()
     })
@@ -57,7 +57,7 @@ describe('adapter modelId', () => {
 
 describe('ollama adapter: input cap and parsed', () => {
   const reply = (content?: string) => ({ json: async () => (content === undefined ? {} : { message: { content } }) })
-  it('[GUARD] posts to /api/chat with system prompt and user text capped at 12000', async () => {
+  it('posts to /api/chat with system prompt and user text capped at 12000', async () => {
     fetchMock.mockResolvedValue(reply(JSON.stringify(GOOD)))
     await createOllamaAdapter('http://stub', 'mo').analyze('a'.repeat(12500), 'SYS')
     const [url, init] = fetchMock.mock.calls[0]
@@ -84,7 +84,7 @@ describe('ollama adapter: input cap and parsed', () => {
 
 describe('openai adapter: input cap and parsed', () => {
   const reply = (content?: string) => ({ json: async () => (content === undefined ? {} : { choices: [{ message: { content } }] }) })
-  it('[GUARD] posts to /v1/chat/completions with bearer, max_tokens 512, user text capped at 12000', async () => {
+  it('posts to /v1/chat/completions with bearer, max_tokens 512, user text capped at 12000', async () => {
     fetchMock.mockResolvedValue(reply(JSON.stringify(GOOD)))
     await createOpenAiAdapter('http://stub', 'KEY', 'mx').analyze('q'.repeat(13000), 'SYS')
     const [url, init] = fetchMock.mock.calls[0]

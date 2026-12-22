@@ -9,6 +9,7 @@ import { buildBedrockPrompt } from '../../processing/utils/buildBedrockPrompt'
 import { buildObservations, withoutObservations } from '../../processing/utils/buildObservations'
 import { getVendorConfig } from '../../processing/utils/getVendorConfig'
 import { saveMetadata } from '../../processing/utils/saveMetadata'
+import { recordClassification, recordParseFailure } from '../../shared/utils/qualityMetrics'
 import { createBedrockAdapter } from '../../processing/adapters/bedrock'
 import type { DocumentRecord, DocumentStatus } from '../../processing/types'
 
@@ -77,7 +78,10 @@ export const reprocessOne = async (
     const systemPrompt = await buildBedrockPrompt(tenantId, ddb)
     const vendors = await getVendorConfig(tenantId, ddb)
     const analyzeStart = Date.now()
-    const analysis = await llm.analyze(extractedText, systemPrompt)
+    const analysis = await llm.analyze(extractedText, systemPrompt).catch((err) => {
+      recordParseFailure('Classify')
+      throw err
+    })
     const latencyMs = Date.now() - analyzeStart
 
     // 3. Mirror the processing Lambda's status derivation.
@@ -93,6 +97,9 @@ export const reprocessOne = async (
     //    the GSI composite keys (typeDate/vendorDate/statusDate) exactly as processing does.
     //    Observations are rewritten from this run; if they fail, the stored ones no longer
     //    describe the working values, so they are removed (design D6).
+    const observations = buildObservations({ analysis, reviewReason, systemPrompt, extractedText, modelId: llm.modelId, latencyMs, vendors })
+    // Not counted in DocumentsProcessed: the document was counted when first processed.
+    recordClassification({ analysis, status, observations, modelId: llm.modelId, latencyMs })
     const updated: DocumentRecord = {
       ...withoutObservations(doc),
       status,
@@ -108,7 +115,7 @@ export const reprocessOne = async (
       tags: [analysis.documentType, analysis.subType, analysis.vendorName].filter(
         Boolean,
       ) as string[],
-      ...buildObservations({ analysis, reviewReason, systemPrompt, extractedText, modelId: llm.modelId, latencyMs, vendors }),
+      ...observations,
     }
     await saveMetadata(tenantId, updated, ddb)
 

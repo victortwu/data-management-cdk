@@ -10,7 +10,7 @@
  *   - buildBedrockPrompt is mocked, so QueryCommand calls observed here come from the A3 code only.
  *   - The number of config queries per record is not asserted (implementation may cache per record).
  *
- * fails today because the feature is absent. [GUARD] passes today and must stay green.
+ * fails today because the feature is absent. passes today and must stay green.
  */
 process.env.CONFIG_TABLE = 'test-config-table'
 import { S3Client } from '@aws-sdk/client-s3'
@@ -224,7 +224,7 @@ describe('processing handler: working values and event unchanged', () => {
     expect(item.vendorDate).toBe('Acme#2026-07-25')
   })
 
-  it('[GUARD] working fields equal pre-change values for a free-text vendor', async () => {
+  it('working fields equal pre-change values for a free-text vendor', async () => {
     mockAnalyze.mockResolvedValue({ ...base, vendorName: 'Initech LLC' })
     await run()
     expect(putItems()[0]).toMatchObject({
@@ -233,7 +233,7 @@ describe('processing handler: working values and event unchanged', () => {
     })
   })
 
-  it('[GUARD] DocumentProcessed Detail keys are the canonical set; vendorMatch is not in the event', async () => {
+  it('DocumentProcessed Detail keys are the canonical set; vendorMatch is not in the event', async () => {
     mockAnalyze.mockResolvedValue({ ...base, vendorName: 'acme-supplies' })
     await run()
     const d = JSON.parse(detailRaw())
@@ -285,7 +285,7 @@ describe('processing handler: fail-safe (D3)', () => {
     expect(Object.keys(putItems()[0])).not.toContain('vendorMatch')
   })
 
-  it('[GUARD] QueryCommand resolves undefined (unstubbed ddb mock): document still saved and event emitted, no processing_error', async () => {
+  it('QueryCommand resolves undefined (unstubbed ddb mock): document still saved and event emitted, no processing_error', async () => {
     ddbMock.reset()
     ddbMock.on(PutCommand).resolves({})
     mockAnalyze.mockResolvedValue({ ...base, vendorName: 'acme-supplies' })
@@ -299,7 +299,7 @@ describe('processing handler: fail-safe (D3)', () => {
     expect(ebMock.commandCalls(PutEventsCommand)).toHaveLength(1)
   })
 
-  it('[GUARD] Items missing from the Query response: saved, no processing_error', async () => {
+  it('Items missing from the Query response: saved, no processing_error', async () => {
     ddbMock.on(QueryCommand).resolves({})
     mockAnalyze.mockResolvedValue({ ...base, vendorName: 'acme-supplies' })
     await run()
@@ -321,7 +321,7 @@ describe('processing handler: fail-safe (D3)', () => {
 })
 
 describe('processing handler: no vendorMatch where the model did not classify', () => {
-  it('[GUARD] pre-classified upload: no Put, no analyze, no vendorMatch written', async () => {
+  it('pre-classified upload: no Put, no analyze, no vendorMatch written', async () => {
     mockDocumentId = 'doc1'
     ddbMock.on(GetCommand).resolves({ Item: { documentId: 'doc1', status: 'processed' } })
     ddbMock.on(UpdateCommand).resolves({ Attributes: { documentId: 'doc1', status: 'processed', vendorName: 'manual-vendor' } })
@@ -332,7 +332,7 @@ describe('processing handler: no vendorMatch where the model did not classify', 
     expect(JSON.stringify(ddbMock.commandCalls(UpdateCommand).map((c) => c.args[0].input))).not.toContain('vendorMatch')
   })
 
-  it('[GUARD] analysis throws: processing_error record has no vendorMatch', async () => {
+  it('analysis throws: processing_error record has no vendorMatch', async () => {
     mockAnalyze.mockRejectedValue(new Error('model unavailable'))
     await run()
     const items = putItems()

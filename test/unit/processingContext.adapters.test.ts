@@ -4,7 +4,7 @@
  *   LlmAdapter.modelId?: string (bedrock: the modelId arg; ollama/openai: the `model` arg;
  *   createLlmAdapter(): LLM_MODEL_ID or 'us.amazon.nova-lite-v1:0' for bedrock).
  *   parseJsonResponse sets `parsed` false on the no-JSON branch, true otherwise.
- * feature absent today. [GUARD] characterization of current behavior, passes today.
+ * feature absent today. characterization of current behavior, passes today.
  * fetch and the Bedrock client are stubbed; nothing leaves the process.
  */
 import { readFileSync } from 'fs'
@@ -53,7 +53,7 @@ describe('parseJsonResponse: parsed flag', () => {
       parsed: false,
     })
   })
-  it('[GUARD] no JSON object: today\'s fields unchanged (minus parsed)', () => {
+  it('no JSON object: today\'s fields unchanged (minus parsed)', () => {
     const { parsed: _p, ...rest } = parseJsonResponse('no json here') as any
     expect(rest).toEqual({ documentType: 'unknown', confidence: 'low', flagReason: 'Failed to parse response' })
   })
@@ -68,13 +68,13 @@ describe('parseJsonResponse: parsed flag', () => {
   it('empty-object reply "{}" is a found JSON object: parsed:true with defaults', () => {
     expect(parseJsonResponse('{}')).toEqual({ documentType: 'unknown', confidence: 'medium', parsed: true })
   })
-  it('[GUARD] empty string reply: no JSON, low confidence fallback', () => {
+  it('empty string reply: no JSON, low confidence fallback', () => {
     expect(parseJsonResponse('')).toMatchObject({ documentType: 'unknown', confidence: 'low' })
   })
-  it('[GUARD] malformed JSON that matches the brace regex still throws (unchanged behavior)', () => {
+  it('malformed JSON that matches the brace regex still throws (unchanged behavior)', () => {
     expect(() => parseJsonResponse('{not valid json}')).toThrow()
   })
-  it('[GUARD] valid-JSON result keeps default fill-ins (confidence medium, documentType unknown)', () => {
+  it('valid-JSON result keeps default fill-ins (confidence medium, documentType unknown)', () => {
     const r = parseJsonResponse('{"vendorName":"x"}') as any
     expect(r.documentType).toBe('unknown')
     expect(r.confidence).toBe('medium')
@@ -89,7 +89,7 @@ describe('bedrock adapter modelId', () => {
 })
 
 describe('bedrock adapter: input cap and parsed', () => {
-  it('[GUARD] sends prefix + first 12000 chars of a longer text; system prompt unchanged', async () => {
+  it('sends prefix + first 12000 chars of a longer text; system prompt unchanged', async () => {
     bedrockMock.on(InvokeModelCommand).resolves({ body: okBody(GOOD) } as any)
     await createBedrockAdapter('m').analyze('a'.repeat(12000) + 'TAIL', 'SYS')
     const sent = sentBedrock()
@@ -98,7 +98,7 @@ describe('bedrock adapter: input cap and parsed', () => {
     expect(sent.inferenceConfig).toEqual({ maxTokens: 512, temperature: 0 })
     expect(bedrockMock.commandCalls(InvokeModelCommand)[0].args[0].input.modelId).toBe('m')
   })
-  it('[GUARD] text of exactly 12000 is sent whole; 11999 whole; empty text sends prefix only', async () => {
+  it('text of exactly 12000 is sent whole; 11999 whole; empty text sends prefix only', async () => {
     bedrockMock.on(InvokeModelCommand).resolves({ body: okBody(GOOD) } as any)
     const ad = createBedrockAdapter('m')
     await ad.analyze('b'.repeat(12000), 'S')
@@ -121,7 +121,7 @@ describe('bedrock adapter: input cap and parsed', () => {
       documentType: 'unknown', confidence: 'low', flagReason: 'Failed to parse response', parsed: false,
     })
   })
-  it('[GUARD] bedrock error propagates (not swallowed)', async () => {
+  it('bedrock error propagates (not swallowed)', async () => {
     bedrockMock.on(InvokeModelCommand).rejects(new Error('throttled'))
     await expect(createBedrockAdapter('m').analyze('t', 's')).rejects.toThrow('throttled')
   })

@@ -288,3 +288,5 @@ describe('scoreRun [RED]: breakdowns', () => {
     expect(Object.keys(s.vendors)).toEqual([])
   })
 })
+
+export {}

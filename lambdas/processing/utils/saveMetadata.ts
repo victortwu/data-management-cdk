@@ -1,6 +1,7 @@
 import { DynamoDBDocumentClient, PutCommand } from '@aws-sdk/lib-dynamodb'
 import { DOCUMENT_TABLE } from '../constants'
 import { logger } from '../../shared/utils/logger'
+import { recordObservabilityWriteFailed } from '../../shared/utils/qualityMetrics'
 import type { DocumentRecord } from '../types'
 import { OBSERVATION_KEYS, withoutObservations } from './buildObservations'
 
@@ -25,6 +26,7 @@ export const saveMetadata = async (
     // Observations must never cost a document (design D3): retry once without them when DynamoDB rejects the item.
     if ((err as Error).name !== 'ValidationException' || !OBSERVATION_KEYS.some((k) => k in record)) throw err
     logger.warn('Put failed with observations; retrying without', { documentId: record.documentId, error: (err as Error).message })
+    recordObservabilityWriteFailed()
     await put(withoutObservations(item))
   }
 }

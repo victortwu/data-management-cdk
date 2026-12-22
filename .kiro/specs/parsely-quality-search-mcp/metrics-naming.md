@@ -33,7 +33,7 @@ Each distinct dimension combination is a separate billed custom metric, and dime
 | Allowed as a dimension | Why it is safe |
 |---|---|
 | `Service`, `Environment` | Fixed small sets. |
-| `DocumentType` | Bounded enum of document types, plus `Unknown`. |
+| `DocumentType` | Bounded enum of the default document type ids, plus `Unknown` (no type, or the model said `unknown`) and `Other` (a tenant-defined type). |
 | `Field` | Bounded enum of extracted fields (type, vendor, date, amount, invoice number). |
 | `VendorMatch` | Fixed enum: `Id`, `Alias`, `FreeText`. |
 | `Stage` | Fixed enum of pipeline stages (for latency and failures). |

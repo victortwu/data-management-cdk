@@ -1,4 +1,5 @@
 import { logger } from '../../shared/utils/logger'
+import { recordObservabilityWriteFailed } from '../../shared/utils/qualityMetrics'
 import { MAX_INPUT_CHARS } from '../adapters/constants'
 import type { BedrockAnalysisResult, ConfigItem, Observations, ProcessingContext } from '../types'
 import { matchVendor } from './matchVendor'
@@ -66,7 +67,7 @@ const buildProcessingContext = ({
 /**
  * Builds the observation attributes stored next to a document's working values.
  * Never throws: on any error, or when the result is over 16 KB, it logs a warning and
- * returns `{}` so the document is saved without observations.
+ * counts `ObservabilityWriteFailed` and returns `{}` so the document is saved without observations.
  */
 export const buildObservations = (input: ObservationInput): Observations => {
   try {
@@ -83,11 +84,13 @@ export const buildObservations = (input: ObservationInput): Observations => {
     const serialized = JSON.stringify(observations, (_k, v) => (v === null ? undefined : v))
     if (serialized.length > MAX_OBSERVATIONS_CHARS) {
       logger.warn('Observations dropped: over size limit', { size: serialized.length })
+      recordObservabilityWriteFailed()
       return {}
     }
     return JSON.parse(serialized)
   } catch (err) {
     logger.warn('Observations dropped: build failed', { error: (err as Error).message })
+    recordObservabilityWriteFailed()
     return {}
   }
 }

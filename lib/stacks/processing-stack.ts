@@ -12,6 +12,7 @@ import * as lambdaBase from 'aws-cdk-lib/aws-lambda'
 import * as sqsSources from 'aws-cdk-lib/aws-lambda-event-sources'
 import { Construct } from 'constructs'
 import { StageConfig } from '../../config'
+import { QualityMonitoring } from '../constructs/quality-monitoring'
 import * as path from 'path'
 
 export interface ProcessingStackProps extends cdk.StackProps {
@@ -199,6 +200,8 @@ export class DataMgmtProcessingStack extends cdk.Stack {
         CONFIG_TABLE: this.configTable.tableName,
         LLM_PROVIDER: 'bedrock',
         LLM_MODEL_ID: 'us.amazon.nova-lite-v1:0',
+        POWERTOOLS_SERVICE_NAME: 'ingest',
+        ENVIRONMENT: props.stage.stageName.toLowerCase(),
       },
     })
 
@@ -236,6 +239,8 @@ export class DataMgmtProcessingStack extends cdk.Stack {
     )
 
     processingLambda.addEventSource(new sqsSources.SqsEventSource(ingestionQueue))
+
+    new QualityMonitoring(this, 'QualityMonitoring', { environment: props.stage.stageName.toLowerCase() })
 
     // SSM Parameters for cross-stack references
     new ssm.StringParameter(this, 'ProcessedBucketNameParam', {

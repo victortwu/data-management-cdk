@@ -11,7 +11,7 @@
  *
  * Test classes:
  *     fails today because the feature is absent.
- *   [GUARD] characterization/regression guard; passes today and must stay green.
+ *   characterization/regression guard; passes today and must stay green.
  */
 import { S3Client } from '@aws-sdk/client-s3'
 import { DynamoDBDocumentClient, GetCommand, UpdateCommand, PutCommand } from '@aws-sdk/lib-dynamodb'
@@ -196,7 +196,7 @@ describe('processing handler: originalOutput persisted', () => {
 })
 
 describe('processing handler: working values unaffected', () => {
-  it('[GUARD] documentType, vendorName, status, tags, typeDate, vendorDate, statusDate keep pre-change values', async () => {
+  it('documentType, vendorName, status, tags, typeDate, vendorDate, statusDate keep pre-change values', async () => {
     mockAnalyze.mockResolvedValue({ ...highResult })
     await run()
 
@@ -232,7 +232,7 @@ describe('processing handler: working values unaffected', () => {
 })
 
 describe('processing handler: no originalOutput where the model did not classify (D7)', () => {
-  it('[GUARD] pre-classified upload: no Put, no analyze, event emitted without originalOutput', async () => {
+  it('pre-classified upload: no Put, no analyze, event emitted without originalOutput', async () => {
     mockDocumentId = 'doc1'
     ddbMock.on(GetCommand).resolves({ Item: { documentId: 'doc1', status: 'processed' } })
     ddbMock
@@ -247,7 +247,7 @@ describe('processing handler: no originalOutput where the model did not classify
     expect(JSON.stringify(updates[0].args[0].input)).not.toContain('originalOutput')
   })
 
-  it('[GUARD] analysis throws: processing_error record has no originalOutput', async () => {
+  it('analysis throws: processing_error record has no originalOutput', async () => {
     mockAnalyze.mockRejectedValue(new Error('model unavailable'))
     await run()
 
@@ -312,7 +312,7 @@ describe('processing handler: fail-safe (D3)', () => {
 })
 
 describe('processing handler: event unchanged (D4)', () => {
-  it('[GUARD] DocumentProcessed Detail keys are exactly the canonical set and exclude observations', async () => {
+  it('DocumentProcessed Detail keys are exactly the canonical set and exclude observations', async () => {
     mockAnalyze.mockResolvedValue({ ...highResult })
     await run()
 

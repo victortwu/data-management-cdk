@@ -1,6 +1,6 @@
 import type { VendorMatch } from '../types'
 
-const VENDOR_PREFIX = 'VENDOR#'
+export const VENDOR_PREFIX = 'VENDOR#'
 
 const normalize = (value: unknown): string => (typeof value === 'string' ? value.trim().toLowerCase() : '')
 

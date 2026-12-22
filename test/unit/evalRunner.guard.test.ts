@@ -66,3 +66,5 @@ describe('assertBetaTarget [RED]', () => {
     expect(() => g({})).toThrow(Error)
   })
 })
+
+export {}

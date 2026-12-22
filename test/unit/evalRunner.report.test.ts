@@ -115,3 +115,5 @@ describe('formatSummary [RED]', () => {
     expect(text.length).toBeGreaterThan(0)
   })
 })
+
+export {}
