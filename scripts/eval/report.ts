@@ -30,6 +30,10 @@ export const buildReport = (score: Score, meta: RunMeta = {}): Report => ({
   failures: score.failures,
 })
 
+/** True when no entry produced a scored event (all errored or emitted nothing): the run measured nothing. */
+export const measuredNothing = (report: Report, entryCount: number): boolean =>
+  report.failures.filter((f) => f.reason === 'error' || f.reason === 'missing_event').length === entryCount
+
 const percent = (t: Tally): string => (t.n === 0 ? 'n/a' : `${(t.accuracy * 100).toFixed(1)}% (${t.correct}/${t.n})`)
 
 const table = (title: string, tallies: Record<string, Tally>): string[] => [

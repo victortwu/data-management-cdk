@@ -6,7 +6,7 @@ import { AwsClientStub, mockClient } from 'aws-sdk-client-mock'
 import { S3Client, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3'
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb'
 import { EventBridgeClient, PutEventsCommand } from '@aws-sdk/client-eventbridge'
-import { PROCESSING_ERROR_PREFIX } from '../../lambdas/processing/constants'
+import { PROCESSING_ERROR_PREFIX } from '../../lambdas/processing/constants/processingError'
 import { detectFileType } from '../../lambdas/processing/utils/detectFileType'
 import { assertBetaTarget, TargetEnv } from './guard'
 import type { ManifestEntry } from './manifest'
@@ -14,8 +14,8 @@ import { buildReport, Report, RunMeta } from './report'
 import { EventDetail, RunResult, Score, scoreRun } from './score'
 
 export const SCRATCH_TENANT_PREFIX = 'eval-scratch-'
-/** Only these run without OCR. PDFs and images need Textract, and an email makes one event per part. */
-const RUNNABLE_TYPES = ['text', 'csv', 'excel']
+/** Only plain-text types run: PDFs and images need Textract, an email makes one event per part, and xlsx is binary. */
+const RUNNABLE_TYPES = ['text', 'csv']
 const MAX_ERROR_CHARS = 200
 
 export interface RunEvalOptions {

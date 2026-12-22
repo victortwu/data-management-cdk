@@ -3,7 +3,7 @@ import * as path from 'path'
 import { parseArgs } from 'util'
 import { validateManifest } from './manifest'
 import { runEval } from './harness'
-import { formatSummary } from './report'
+import { formatSummary, measuredNothing } from './report'
 
 const USAGE = `Usage: npm run eval:parsely -- --set <dir> [--out report.json] [--limit N]
 
@@ -37,8 +37,8 @@ const main = async (): Promise<void> => {
   const manifest = validateManifest(fs.readFileSync(path.join(setDir, 'manifest.jsonl'), 'utf8'), { baseDir: setDir })
   if (!manifest.ok) return fail(`Invalid manifest:\n${manifest.errors.map((e) => `line ${e.line}: ${e.message}`).join('\n')}`)
 
+  if (values.limit !== undefined && !/^[1-9]\d*$/.test(values.limit)) return fail('--limit must be a positive integer')
   const limit = values.limit === undefined ? manifest.entries.length : Number(values.limit)
-  if (!Number.isInteger(limit) || limit < 1) return fail('--limit must be a positive integer')
   const entries = manifest.entries.slice(0, limit)
   console.log(`Running ${entries.length} of ${manifest.entries.length} entries with model ${process.env.LLM_MODEL_ID ?? 'default'}`)
 
@@ -60,8 +60,8 @@ const main = async (): Promise<void> => {
   })
   if (values.out) fs.writeFileSync(values.out, `${JSON.stringify(report, null, 2)}\n`)
   console.log(formatSummary(report))
-  // A run where every entry errored (credentials, throttling) measured nothing.
-  if (report.failures.filter((f) => f.reason === 'error').length === entries.length) process.exitCode = 1
+  // A run where every entry errored or emitted nothing (credentials, throttling) measured nothing.
+  if (measuredNothing(report, entries.length)) process.exitCode = 1
 }
 
 main().catch((error: Error) => {
