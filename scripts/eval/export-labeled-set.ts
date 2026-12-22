@@ -56,6 +56,29 @@ const assertOutsideRepo = (outDir: string, repoRoot: string): void => {
   }
 }
 
+/**
+ * Creates the private set directory, or reuses an existing eval set (one with a manifest). A directory the tool did
+ * not create is never chmod-ed, swept or written into unless it is already an eval set.
+ */
+const prepareOutDir = (outDir: string): void => {
+  const existed = fs.existsSync(outDir)
+  if (existed) {
+    const names = fs.readdirSync(outDir)
+    if (names.length > 0 && !names.includes('manifest.jsonl')) throw new Error('outDir is not empty and not an eval set')
+  }
+  fs.mkdirSync(outDir, { recursive: true, mode: PRIVATE_DIR })
+  if (!existed) fs.chmodSync(outDir, PRIVATE_DIR)
+  const filesDir = path.join(outDir, 'files')
+  if (fs.existsSync(filesDir) && !fs.lstatSync(filesDir).isDirectory()) throw new Error('outDir/files must be a plain directory')
+  fs.mkdirSync(filesDir, { mode: PRIVATE_DIR, recursive: true })
+  // A re-run keeps no stale documents. Only files and links are removed, never directories.
+  for (const name of fs.readdirSync(filesDir)) {
+    const entry = path.join(filesDir, name)
+    if (!fs.lstatSync(entry).isDirectory()) fs.rmSync(entry, { force: true })
+  }
+
+}
+
 const readAllDocs = async ({ ddb, tableName, tenantId }: ExportOptions): Promise<Doc[]> => {
   const docs: Doc[] = []
   let startKey: Doc | undefined
@@ -81,10 +104,7 @@ export const exportLabeledSet = async (o: ExportOptions): Promise<{ written: num
   const selected = selectCorrected(docs, o.tenantId, { tenantAlias: o.tenantAlias, now: o.now })
   const byId = new Map(docs.map((d) => [d.documentId, d]))
 
-  const filesDir = path.join(o.outDir, 'files')
-  fs.mkdirSync(filesDir, { recursive: true, mode: PRIVATE_DIR })
-  fs.chmodSync(o.outDir, PRIVATE_DIR)
-  fs.readdirSync(filesDir).forEach((name) => fs.rmSync(path.join(filesDir, name), { force: true })) // a re-run keeps no stale documents
+  prepareOutDir(o.outDir)
   const written: ManifestEntry[] = []
   for (const entry of selected) {
     try {
@@ -94,11 +114,10 @@ export const exportLabeledSet = async (o: ExportOptions): Promise<{ written: num
       console.warn(`skipping ${entry.id}: ${(error as Error).message}`)
     }
   }
-  fs.writeFileSync(
-    path.join(o.outDir, 'manifest.jsonl'),
-    written.map((e) => `${JSON.stringify(e)}\n`).join(''),
-    { mode: PRIVATE_FILE },
-  )
+  // Written to a temp name and renamed, so a crash never leaves a manifest that lists deleted files.
+  const manifestPath = path.join(o.outDir, 'manifest.jsonl')
+  fs.writeFileSync(`${manifestPath}.tmp`, written.map((e) => `${JSON.stringify(e)}\n`).join(''), { mode: PRIVATE_FILE })
+  fs.renameSync(`${manifestPath}.tmp`, manifestPath)
   return { written: written.length, skipped: selected.length - written.length }
 }
 

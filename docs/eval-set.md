@@ -40,4 +40,4 @@ PARSELY_EVAL_SET_DIR=<private dir> node /tmp/export-labeled-set.js
 PARSELY_EVAL_SET_DIR=<private dir> node /tmp/eval-coverage.js
 ```
 
-`validateManifest` in `scripts/eval/manifest.ts` checks a manifest. Re-running the export rewrites the manifest and removes files no longer listed. The directory is created `0700` and files `0600`. The alias must differ from the tenant id. A document is exported only when its working values form a complete label (a real `YYYY-MM-DD` date); a stored model output with no amounts equals an empty list.
+`validateManifest` in `scripts/eval/manifest.ts` checks a manifest. Re-running the export rewrites the manifest and removes files no longer listed. The directory is created `0700` and files `0600`; an existing directory is reused only when it is empty or already holds a `manifest.jsonl`, and `files/` must be a plain directory. The alias must differ from the tenant id. A document is exported only when its working values form a complete label (a real `YYYY-MM-DD` date); a stored model output with no amounts equals an empty list.
