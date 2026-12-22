@@ -5,7 +5,7 @@ import { SQSHandler } from 'aws-lambda'
 import { simpleParser, ParsedMail } from 'mailparser'
 import { ulid } from 'ulid'
 
-import { PROCESSED_BUCKET, DOCUMENT_TABLE, MIN_EMAIL_BODY_LENGTH } from './constants'
+import { PROCESSED_BUCKET, DOCUMENT_TABLE, MIN_EMAIL_BODY_LENGTH, PROCESSING_ERROR_PREFIX } from './constants'
 import type { ConfigItem, DocumentRecord, DocumentStatus } from './types'
 import { detectFileType } from './utils/detectFileType'
 import { textToPdf } from './utils/textToPdf'
@@ -211,7 +211,7 @@ export const handler: SQSHandler = async (event) => {
         {
           documentId: ulid(),
           status: 'needs_review',
-          reviewReason: `processing_error: ${(err as Error).message}`,
+          reviewReason: `${PROCESSING_ERROR_PREFIX}${(err as Error).message}`,
           fileType: 'unknown',
           source: 'upload',
           uploadedAt: new Date().toISOString(),
