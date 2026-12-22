@@ -14,7 +14,7 @@
  *     64 chars. Anything else (undefined, null, '', number, object, array, longer string) is omitted. Never null.
  *   - `stopReason` is NOT copied to the Put Item top level, originalOutput, or the event.
  *   - A missing or odd stop reason never fails processing.
- * fails today on a missing stopReason. [GUARD] omission and fail-safe cases pass today and must stay green.
+ * fails today on a missing stopReason. omission and fail-safe cases pass today and must stay green.
  * Bedrock client and fetch are stubbed; nothing leaves the process.
  */
 import { readFileSync } from 'fs'
@@ -111,13 +111,13 @@ describe('bedrock adapter: stopReason from the real response field', () => {
     expect(r.stopReason).toBe('max_tokens')
     expect(r.parsed).toBe(false) // truncated reply has no closing brace: parse failure and cap hit are both visible
   })
-  it('[GUARD] no stopReason field in the response: key absent from the result, never null', async () => {
+  it('no stopReason field in the response: key absent from the result, never null', async () => {
     useReal()
     bedrockMock.on(InvokeModelCommand).resolves({ body: novaBody(JSON.stringify(GOOD_JSON)) } as any)
     const r = (await createBedrockAdapter('m').analyze('t', 's')) as any
     expect(Object.keys(r)).not.toContain('stopReason')
   })
-  it('[GUARD] stopReason null in the response: key absent from the result', async () => {
+  it('stopReason null in the response: key absent from the result', async () => {
     useReal()
     bedrockMock.on(InvokeModelCommand).resolves({ body: novaBody(JSON.stringify(GOOD_JSON), null) } as any)
     const r = (await createBedrockAdapter('m').analyze('t', 's')) as any
@@ -126,14 +126,14 @@ describe('bedrock adapter: stopReason from the real response field', () => {
     expect(r.stopReason).toBeUndefined()
     expect(Object.keys(r)).toContain('parsed') // existing field still present
   })
-  it('[GUARD] odd stopReason type (number) in the response: omitted, no throw', async () => {
+  it('odd stopReason type (number) in the response: omitted, no throw', async () => {
     useReal()
     bedrockMock.on(InvokeModelCommand).resolves({ body: novaBody(JSON.stringify(GOOD_JSON), 42) } as any)
     const r = (await createBedrockAdapter('m').analyze('t', 's')) as any
     expect(r.documentType).toBe('financial')
     expect(Object.keys(r)).not.toContain('stopReason')
   })
-  it('[GUARD] request body is unchanged (maxTokens 512, temperature 0)', async () => {
+  it('request body is unchanged (maxTokens 512, temperature 0)', async () => {
     useReal()
     bedrockMock.on(InvokeModelCommand).resolves({ body: novaBody(JSON.stringify(GOOD_JSON), 'end_turn') } as any)
     await createBedrockAdapter('m').analyze('t', 's')
@@ -201,7 +201,7 @@ describe('buildObservations: stopReason in processingContext', () => {
   it.each([
     ['undefined', undefined], ['null', null], ['empty string', ''], ['number', 42], ['object', { a: 1 }],
     ['array', ['end_turn']], ['boolean', true], ['over 64 chars', 'x'.repeat(65)], ['1 MB string', 'x'.repeat(1024 * 1024)],
-  ])('[GUARD] %s: stopReason omitted (never null), other fields and originalOutput kept', (_n, v) => {
+  ])('%s: stopReason omitted (never null), other fields and originalOutput kept', (_n, v) => {
     const o = build(v)
     expect(o.originalOutput).toBeDefined()
     expect(o.processingContext).toMatchObject({ modelId: 'm', outputParsed: true }) // not vacuous
@@ -216,7 +216,7 @@ describe('buildObservations: stopReason in processingContext', () => {
     expect(o.processingContext).toMatchObject({ stopReason: 'end_turn' })
     expect(Object.keys(o.originalOutput!)).not.toContain('stopReason')
   })
-  it('[GUARD] result without stopReason gives the same six-field context as before', () => {
+  it('result without stopReason gives the same six-field context as before', () => {
     const o = buildObservations({ analysis: { ...good }, systemPrompt: 'P', extractedText: 'abc', modelId: 'm', latencyMs: 5 })
     expect(Object.keys(o.processingContext!).sort()).toEqual(
       ['inputChars', 'inputTruncated', 'latencyMs', 'modelId', 'outputParsed', 'promptHash'],
@@ -246,7 +246,7 @@ describe('processing handler: stopReason persisted', () => {
     expect(putItems()[0].processingContext).toMatchObject({ stopReason: 'max_tokens', outputParsed: false })
   })
   it.each([['absent', undefined], ['null', null], ['number', 7], ['object', { x: 1 }], ['empty', '']])(
-    '[GUARD] %s stop reason: document saved, event emitted, status processed, stopReason omitted',
+    '%s stop reason: document saved, event emitted, status processed, stopReason omitted',
     async (_n, v) => {
       mockAnalyze.mockResolvedValue({ ...good, ...(v === undefined ? {} : { stopReason: v }) })
       await run()
@@ -259,7 +259,7 @@ describe('processing handler: stopReason persisted', () => {
       expect(JSON.stringify(items[0])).not.toContain('"stopReason":null')
     },
   )
-  it('[GUARD] hostile stopReason getter that throws: document still saved, event emitted', async () => {
+  it('hostile stopReason getter that throws: document still saved, event emitted', async () => {
     const hostile: Record<string, unknown> = { ...good }
     Object.defineProperty(hostile, 'stopReason', { enumerable: true, get() { throw new Error('getter boom') } })
     mockAnalyze.mockResolvedValue(hostile)
@@ -268,7 +268,7 @@ describe('processing handler: stopReason persisted', () => {
     expect(putItems()[0].documentType).toBe('financial')
     expect(ebMock.commandCalls(PutEventsCommand)).toHaveLength(1)
   })
-  it('[GUARD] 1 MB stopReason does not drop the observations (size guard)', async () => {
+  it('1 MB stopReason does not drop the observations (size guard)', async () => {
     mockAnalyze.mockResolvedValue({ ...good, stopReason: 'z'.repeat(1024 * 1024) })
     await run()
     const item = putItems()[0]
@@ -289,7 +289,7 @@ describe('processing handler: stopReason persisted', () => {
     expect(raw).not.toContain('stopReason')
     expect(raw).not.toContain('max_tokens')
   })
-  it('[GUARD] analyze rejects: processing_error record has no processingContext (so no stopReason)', async () => {
+  it('analyze rejects: processing_error record has no processingContext (so no stopReason)', async () => {
     mockAnalyze.mockRejectedValue(new Error('model unavailable'))
     await run()
     expect(Object.keys(putItems()[0])).not.toContain('processingContext')
@@ -319,7 +319,7 @@ describe('reprocessOne reclassify: stopReason', () => {
     expect(res.statusCode).toBe(200)
     expect(putItem().processingContext.stopReason).toBe('end_turn')
   })
-  it('[GUARD] new result without a stop reason: stale stopReason is not kept; save and event still succeed', async () => {
+  it('new result without a stop reason: stale stopReason is not kept; save and event still succeed', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc, processingContext: stale } })
     mockAnalyze.mockResolvedValue({ ...good })
     const res = await reprocessOne(TENANT, DOC_ID, ev({ mode: 'reclassify' }), ddb)
@@ -328,7 +328,7 @@ describe('reprocessOne reclassify: stopReason', () => {
     expect(Object.keys(putItem().processingContext)).not.toContain('stopReason')
     expect(ebMock.commandCalls(PutEventsCommand)).toHaveLength(1)
   })
-  it('[GUARD] odd stopReason type on reclassify: omitted, document saved, event emitted', async () => {
+  it('odd stopReason type on reclassify: omitted, document saved, event emitted', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc } })
     mockAnalyze.mockResolvedValue({ ...good, stopReason: { bad: true } })
     const res = await reprocessOne(TENANT, DOC_ID, ev({ mode: 'reclassify' }), ddb)
@@ -348,7 +348,7 @@ describe('reprocessOne reclassify: stopReason', () => {
     expect(raw).not.toContain('max_tokens')
     expect(Object.keys(putItem())).not.toContain('stopReason')
   })
-  it('[GUARD] emit-only leaves a stored stopReason untouched (no Put)', async () => {
+  it('emit-only leaves a stored stopReason untouched (no Put)', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc, processingContext: stale } })
     await reprocessOne(TENANT, DOC_ID, ev(), ddb)
     expect(ddbMock.commandCalls(PutCommand)).toHaveLength(0)
@@ -371,12 +371,12 @@ describe('docs/openapi.yaml: processingContext.stopReason', () => {
   it('stopReason description names the cap-hit value max_tokens', () => {
     expect(String(pc().properties.stopReason?.description)).toMatch(/max_tokens/)
   })
-  it('[GUARD] the six existing processingContext properties are still documented', () => {
+  it('the six existing processingContext properties are still documented', () => {
     expect(Object.keys(pc().properties)).toEqual(
       expect.arrayContaining(['modelId', 'promptHash', 'inputChars', 'inputTruncated', 'outputParsed', 'latencyMs']),
     )
   })
-  it('[GUARD] PatchDocumentRequest does not offer processingContext', () => {
+  it('PatchDocumentRequest does not offer processingContext', () => {
     expect(Object.keys(spec.components.schemas.PatchDocumentRequest.properties)).not.toContain('processingContext')
   })
 })

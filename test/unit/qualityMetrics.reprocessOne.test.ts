@@ -81,7 +81,7 @@ afterEach(() => {
 })
 
 describe('reprocessOne reclassify: metrics', () => {
-  it('[RED] low-confidence unknown-type result: LowConfidence, NeedsReview{Unknown}, UnknownType, ModelLatency{Classify}', async () => {
+  it('low-confidence unknown-type result: LowConfidence, NeedsReview{Unknown}, UnknownType, ModelLatency{Classify}', async () => {
     mockAnalyze.mockImplementation(async () => {
       await new Promise((r) => setTimeout(r, 30))
       return { documentType: 'unknown', confidence: 'low', flagReason: 'blurry', vendorName: 'Acme' }
@@ -98,7 +98,7 @@ describe('reprocessOne reclassify: metrics', () => {
     expect(violations(emf.series(), ROLL)).toEqual([])
   })
 
-  it('[RED] clean result: no quality-problem metric, and no DocumentsProcessed (already counted at ingest)', async () => {
+  it('clean result: no quality-problem metric, and no DocumentsProcessed (already counted at ingest)', async () => {
     mockAnalyze.mockResolvedValue({ documentType: 'financial', confidence: 'high', vendorName: 'acme-supplies' })
     await reprocessOne(TENANT, DOC_ID, ev({ mode: 'reclassify' }), ddb)
     expect(emf.sum('VendorMatchOutcome', { ...ROLL, VendorMatch: 'Id' })).toBe(1) // proves emission happened
@@ -107,27 +107,27 @@ describe('reprocessOne reclassify: metrics', () => {
     }
   })
 
-  it('[RED] model reply without JSON (parsed:false): ParseFailure{Classify}=1', async () => {
+  it('model reply without JSON (parsed:false): ParseFailure{Classify}=1', async () => {
     mockAnalyze.mockResolvedValue({ documentType: 'unknown', confidence: 'low', parsed: false })
     await reprocessOne(TENANT, DOC_ID, ev({ mode: 'reclassify' }), ddb)
     expect(emf.sum('ParseFailure', { ...ROLL, Stage: 'Classify' })).toBe(1)
   })
 
-  it('[RED] analyze throws: ParseFailure{Classify}=1 and the error still propagates exactly as today', async () => {
+  it('analyze throws: ParseFailure{Classify}=1 and the error still propagates exactly as today', async () => {
     mockAnalyze.mockRejectedValue(new Error('bad json'))
     await expect(reprocessOne(TENANT, DOC_ID, ev({ mode: 'reclassify' }), ddb)).rejects.toThrow('bad json')
     expect(emf.sum('ParseFailure', { ...ROLL, Stage: 'Classify' })).toBe(1)
     expect(ddbMock.commandCalls(PutCommand)).toHaveLength(0)
   })
 
-  it('[RED] no document text, ids or tenant in any record', async () => {
+  it('no document text, ids or tenant in any record', async () => {
     mockAnalyze.mockResolvedValue({ documentType: 'unknown', confidence: 'low', vendorName: 'Initech Zebra LLC' })
     await reprocessOne(TENANT, DOC_ID, ev({ mode: 'reclassify' }), ddb)
     expect(emf.series().length).toBeGreaterThan(0)
     expect(leaks(emf.records(), [TENANT, DOC_ID, 'ZEBRA-TEXT-9917', 'Initech', 'Zebra'])).toEqual([])
   })
 
-  it('[RED] emission throws: 200, one save, one event', async () => {
+  it('emission throws: 200, one save, one event', async () => {
     const attempted: string[] = []
     for (const m of ['addMetric', 'addDimension', 'addDimensions', 'addMetadata', 'publishStoredMetrics', 'singleMetric'] as const) {
       const orig = (Metrics.prototype as any)[m]
@@ -149,14 +149,14 @@ describe('reprocessOne reclassify: metrics', () => {
 })
 
 describe('reprocessOne emit-only: no model run, no Parsely metric', () => {
-  it('[GUARD] default mode emits no Parsely metric and does not call the model', async () => {
+  it('default mode emits no Parsely metric and does not call the model', async () => {
     const res = await reprocessOne(TENANT, DOC_ID, ev(), ddb)
     expect(res.statusCode).toBe(200)
     expect(mockAnalyze).not.toHaveBeenCalled()
     expect(emf.names('Parsely')).toEqual([])
   })
 
-  it('[GUARD] explicit emit-only mode emits no Parsely metric', async () => {
+  it('explicit emit-only mode emits no Parsely metric', async () => {
     await reprocessOne(TENANT, DOC_ID, ev({ mode: 'emit-only' }), ddb)
     expect(emf.names('Parsely')).toEqual([])
   })

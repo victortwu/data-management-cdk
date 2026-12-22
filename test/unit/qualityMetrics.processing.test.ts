@@ -22,7 +22,7 @@
  *   - Legacy `DataManager` metrics (DocumentsProcessed, DocumentsFailed, ProcessingLatency) are untouched (guards).
  *
  * Depends on A1-A3 (buildObservations, getVendorConfig/matchVendor) for vendor and context behaviour; those have RED tests only.
- * [RED] fails today because the feature is absent. [GUARD] passes today and must stay green.
+ * fails today because the feature is absent. passes today and must stay green.
  */
 process.env.CONFIG_TABLE = 'test-config-table'
 process.env.POWERTOOLS_SERVICE_NAME = 'ingest'
@@ -124,14 +124,14 @@ afterEach(() => {
 const putItems = () => ddbMock.commandCalls(PutCommand).map((c) => c.args[0].input.Item as any)
 
 describe('processing handler: Parsely metrics, happy path', () => {
-  it('[RED] DocumentsProcessed carries DocumentType and the Service+Environment rollup', async () => {
+  it('DocumentsProcessed carries DocumentType and the Service+Environment rollup', async () => {
     mockAnalyze.mockResolvedValue({ ...base })
     await run()
     expect(emf.total('DocumentsProcessed', ROLL)).toBe(1)
     expect(emf.sumCi('DocumentsProcessed', ROLL, 'DocumentType', 'financial')).toBe(1)
   })
 
-  it('[RED] a clean high-confidence known-type document emits no quality-problem metric', async () => {
+  it('a clean high-confidence known-type document emits no quality-problem metric', async () => {
     mockAnalyze.mockResolvedValue({ ...base })
     await run()
     for (const m of ['ParseFailure', 'LowConfidence', 'NeedsReview', 'UnknownType', 'InputTruncated', 'ObservabilityWriteFailed']) {
@@ -140,14 +140,14 @@ describe('processing handler: Parsely metrics, happy path', () => {
     expect(emf.total('DocumentsProcessed', ROLL)).toBe(1) // guards against a vacuous pass
   })
 
-  it('[RED] every emitted series obeys the naming note: catalogue, units, allowed dimensions, rollup, lowercase service absent', async () => {
+  it('every emitted series obeys the naming note: catalogue, units, allowed dimensions, rollup, lowercase service absent', async () => {
     mockAnalyze.mockResolvedValue({ ...base, vendorName: FREE_VENDOR })
     await run()
     expect(emf.series().length).toBeGreaterThan(0)
     expect(violations(emf.series(), ROLL)).toEqual([])
   })
 
-  it('[RED] emitted under namespace Parsely and not under DataManager', async () => {
+  it('emitted under namespace Parsely and not under DataManager', async () => {
     mockAnalyze.mockResolvedValue({ ...base })
     await run()
     expect(emf.series('Parsely').length).toBeGreaterThan(0)
@@ -156,7 +156,7 @@ describe('processing handler: Parsely metrics, happy path', () => {
 })
 
 describe('processing handler: status metrics', () => {
-  it('[RED] low confidence, known type: LowConfidence and NeedsReview with DocumentType; no UnknownType', async () => {
+  it('low confidence, known type: LowConfidence and NeedsReview with DocumentType; no UnknownType', async () => {
     mockAnalyze.mockResolvedValue({ ...base, confidence: 'low', flagReason: 'blurry' })
     await run()
     expect(emf.total('LowConfidence', ROLL)).toBe(1)
@@ -166,7 +166,7 @@ describe('processing handler: status metrics', () => {
     expect(emf.total('UnknownType', ROLL)).toBe(0)
   })
 
-  it('[RED] unknown type, high confidence: UnknownType and NeedsReview{Unknown}; no LowConfidence; DocumentsProcessed{Unknown}', async () => {
+  it('unknown type, high confidence: UnknownType and NeedsReview{Unknown}; no LowConfidence; DocumentsProcessed{Unknown}', async () => {
     mockAnalyze.mockResolvedValue({ ...base, documentType: 'unknown', confidence: 'high' })
     await run()
     expect(emf.total('UnknownType', ROLL)).toBe(1)
@@ -175,7 +175,7 @@ describe('processing handler: status metrics', () => {
     expect(emf.total('LowConfidence', ROLL)).toBe(0)
   })
 
-  it('[RED] unknown type and low confidence: all three, each exactly once', async () => {
+  it('unknown type and low confidence: all three, each exactly once', async () => {
     mockAnalyze.mockResolvedValue({ ...base, documentType: 'unknown', confidence: 'low' })
     await run()
     expect(emf.total('UnknownType', ROLL)).toBe(1)
@@ -184,7 +184,7 @@ describe('processing handler: status metrics', () => {
     expect(emf.total('DocumentsProcessed', ROLL)).toBe(1)
   })
 
-  it('[RED] medium confidence is neither LowConfidence nor NeedsReview', async () => {
+  it('medium confidence is neither LowConfidence nor NeedsReview', async () => {
     mockAnalyze.mockResolvedValue({ ...base, confidence: 'medium' })
     await run()
     expect(emf.total('DocumentsProcessed', ROLL)).toBe(1)
@@ -194,7 +194,7 @@ describe('processing handler: status metrics', () => {
 })
 
 describe('processing handler: DocumentType stays bounded', () => {
-  it('[RED] a free-text document type becomes Unknown, never the text', async () => {
+  it('a free-text document type becomes Unknown, never the text', async () => {
     const weird = `Invoice from ${FREE_VENDOR} for ${TEXT_SENTINEL} and more words to make it long`
     mockAnalyze.mockResolvedValue({ ...base, documentType: weird })
     await run()
@@ -203,7 +203,7 @@ describe('processing handler: DocumentType stays bounded', () => {
     expect(leaks(emf.records(), [TEXT_SENTINEL, FREE_VENDOR])).toEqual([])
   })
 
-  it.each([[''], ['   '], [undefined], [null], [5], [{ a: 1 }]])('[RED] non-usable document type %j becomes Unknown', async (t) => {
+  it.each([[''], ['   '], [undefined], [null], [5], [{ a: 1 }]])('non-usable document type %j becomes Unknown', async (t) => {
     mockAnalyze.mockResolvedValue({ ...base, documentType: t })
     await run()
     expect(emf.dimValues('DocumentsProcessed', 'DocumentType')).toEqual(['Unknown'])
@@ -215,7 +215,7 @@ describe('processing handler: VendorMatchOutcome', () => {
     ['acme-supplies', 'Id'],
     ['Acme', 'Alias'],
     [FREE_VENDOR, 'FreeText'],
-  ])('[RED] vendor %j -> VendorMatchOutcome{VendorMatch=%s}', async (vendorName, match) => {
+  ])('vendor %j -> VendorMatchOutcome{VendorMatch=%s}', async (vendorName, match) => {
     mockAnalyze.mockResolvedValue({ ...base, vendorName })
     await run()
     expect(emf.sum('VendorMatchOutcome', { ...ROLL, VendorMatch: match })).toBe(1)
@@ -223,14 +223,14 @@ describe('processing handler: VendorMatchOutcome', () => {
     expect(emf.dimValues('VendorMatchOutcome', 'VendorMatch')).toEqual([match])
   })
 
-  it('[RED] model returned no vendor (None): no VendorMatchOutcome', async () => {
+  it('model returned no vendor (None): no VendorMatchOutcome', async () => {
     mockAnalyze.mockResolvedValue({ ...base, vendorName: undefined })
     await run()
     expect(emf.total('DocumentsProcessed', ROLL)).toBe(1)
     expect(emf.total('VendorMatchOutcome', ROLL)).toBe(0)
   })
 
-  it('[RED] vendor config lookup fails: document still counted, no VendorMatchOutcome', async () => {
+  it('vendor config lookup fails: document still counted, no VendorMatchOutcome', async () => {
     ddbMock.on(QueryCommand).rejects(new Error('config down'))
     mockAnalyze.mockResolvedValue({ ...base })
     await run()
@@ -238,7 +238,7 @@ describe('processing handler: VendorMatchOutcome', () => {
     expect(emf.total('VendorMatchOutcome', ROLL)).toBe(0)
   })
 
-  it('[RED] the free-text vendor never appears in any record (not as dimension, metadata or key)', async () => {
+  it('the free-text vendor never appears in any record (not as dimension, metadata or key)', async () => {
     mockAnalyze.mockResolvedValue({ ...base, vendorName: FREE_VENDOR })
     await run()
     expect(emf.total('VendorMatchOutcome', ROLL)).toBe(1)
@@ -247,7 +247,7 @@ describe('processing handler: VendorMatchOutcome', () => {
 })
 
 describe('processing handler: InputTruncated and ModelLatency', () => {
-  it('[RED] extracted text of exactly 12000 chars is not truncated: no InputTruncated', async () => {
+  it('extracted text of exactly 12000 chars is not truncated: no InputTruncated', async () => {
     mockText = 'x'.repeat(12000)
     mockAnalyze.mockResolvedValue({ ...base })
     await run()
@@ -255,7 +255,7 @@ describe('processing handler: InputTruncated and ModelLatency', () => {
     expect(emf.total('InputTruncated', ROLL)).toBe(0)
   })
 
-  it('[RED] 12001 chars: InputTruncated once, no extra dimensions', async () => {
+  it('12001 chars: InputTruncated once, no extra dimensions', async () => {
     mockText = 'x'.repeat(12001)
     mockAnalyze.mockResolvedValue({ ...base })
     await run()
@@ -263,7 +263,7 @@ describe('processing handler: InputTruncated and ModelLatency', () => {
     expect(emf.series().filter((s) => s.metric === 'InputTruncated').every((s) => Object.keys(s.dims).length === 2)).toBe(true)
   })
 
-  it('[RED] ModelLatency{Stage=Classify, ModelId} is in Milliseconds and covers the analyze call', async () => {
+  it('ModelLatency{Stage=Classify, ModelId} is in Milliseconds and covers the analyze call', async () => {
     mockAnalyze.mockImplementation(async () => {
       await new Promise((r) => setTimeout(r, 60))
       return { ...base }
@@ -279,7 +279,7 @@ describe('processing handler: InputTruncated and ModelLatency', () => {
 })
 
 describe('processing handler: ParseFailure', () => {
-  it('[RED] analyze throws (malformed model JSON): ParseFailure{Classify}=1, document counted once, handler does not throw', async () => {
+  it('analyze throws (malformed model JSON): ParseFailure{Classify}=1, document counted once, handler does not throw', async () => {
     mockAnalyze.mockRejectedValue(new Error(`Unexpected token ${TEXT_SENTINEL} in JSON`))
     await expect(run()).resolves.toBeUndefined()
     expect(emf.sum('ParseFailure', { ...ROLL, Stage: 'Classify' })).toBe(1)
@@ -289,7 +289,7 @@ describe('processing handler: ParseFailure', () => {
     expect(leaks(emf.records(), [TEXT_SENTINEL])).toEqual([]) // error message is not a dimension or metadata
   })
 
-  it('[RED] model reply with no JSON object (parsed:false): ParseFailure{Classify}=1 and the document is still saved and counted once', async () => {
+  it('model reply with no JSON object (parsed:false): ParseFailure{Classify}=1 and the document is still saved and counted once', async () => {
     mockAnalyze.mockResolvedValue({ documentType: 'unknown', confidence: 'low', flagReason: 'unparseable', parsed: false })
     await run()
     expect(emf.sum('ParseFailure', { ...ROLL, Stage: 'Classify' })).toBe(1)
@@ -297,14 +297,14 @@ describe('processing handler: ParseFailure', () => {
     expect(putItems()).toHaveLength(1)
   })
 
-  it('[RED] parsed:true or absent: no ParseFailure', async () => {
+  it('parsed:true or absent: no ParseFailure', async () => {
     mockAnalyze.mockResolvedValue({ ...base, parsed: true })
     await run()
     expect(emf.total('DocumentsProcessed', ROLL)).toBe(1)
     expect(emf.total('ParseFailure', ROLL)).toBe(0)
   })
 
-  it('[RED] text extraction throws: ParseFailure{Extract}=1, no Classify failure, analyze never called', async () => {
+  it('text extraction throws: ParseFailure{Extract}=1, no Classify failure, analyze never called', async () => {
     mockExtract.mockRejectedValue(new Error('textract unsupported document'))
     await run(`uploads/${TENANT}/b1/scan.pdf`)
     expect(mockAnalyze).not.toHaveBeenCalled()
@@ -313,7 +313,7 @@ describe('processing handler: ParseFailure', () => {
     expect(emf.total('DocumentsProcessed', ROLL)).toBe(1)
   })
 
-  it('[GUARD] a failure that is not parsing (S3 write rejects) emits no ParseFailure; legacy DocumentsFailed still counts it', async () => {
+  it('a failure that is not parsing (S3 write rejects) emits no ParseFailure; legacy DocumentsFailed still counts it', async () => {
     s3Mock.rejects(new Error('AccessDenied'))
     mockAnalyze.mockResolvedValue({ ...base })
     await run()
@@ -321,7 +321,7 @@ describe('processing handler: ParseFailure', () => {
     expect(emf.sum('DocumentsFailed', { service: 'data-manager' }, 'DataManager')).toBe(1)
   })
 
-  it('[RED] share stays <= 1: ParseFailure never exceeds DocumentsProcessed across mixed outcomes', async () => {
+  it('share stays <= 1: ParseFailure never exceeds DocumentsProcessed across mixed outcomes', async () => {
     mockAnalyze
       .mockRejectedValueOnce(new Error('bad json'))
       .mockResolvedValueOnce({ documentType: 'unknown', confidence: 'low', parsed: false })
@@ -333,7 +333,7 @@ describe('processing handler: ParseFailure', () => {
 })
 
 describe('processing handler: pre-classified uploads', () => {
-  it('[GUARD] LLM skipped: no Parsely metric of any kind (must stay true after the change)', async () => {
+  it('LLM skipped: no Parsely metric of any kind (must stay true after the change)', async () => {
     mockDocumentId = DOC_ID
     ddbMock.on(GetCommand).resolves({ Item: { documentId: DOC_ID, status: 'processed' } })
     ddbMock.on(UpdateCommand).resolves({ Attributes: { documentId: DOC_ID, status: 'processed', vendorName: 'manual' } })
@@ -347,7 +347,7 @@ describe('processing handler: pre-classified uploads', () => {
 })
 
 describe('processing handler: volume, flush boundaries, rollup consistency', () => {
-  it('[RED] 120 records in one invocation (crosses the 100-value flush): rollup and per-DocumentType totals are exact', async () => {
+  it('120 records in one invocation (crosses the 100-value flush): rollup and per-DocumentType totals are exact', async () => {
     let i = 0
     mockAnalyze.mockImplementation(async () =>
       i++ % 2 === 0 ? { ...base, documentType: 'financial', confidence: 'low' } : { ...base, documentType: 'unknown', confidence: 'high' },
@@ -363,7 +363,7 @@ describe('processing handler: volume, flush boundaries, rollup consistency', () 
     expect(violations(emf.series(), ROLL)).toEqual([])
   })
 
-  it('[RED] metrics of different dimension needs never share a dimension set (no Stage on LowConfidence, no DocumentType on ParseFailure)', async () => {
+  it('metrics of different dimension needs never share a dimension set (no Stage on LowConfidence, no DocumentType on ParseFailure)', async () => {
     mockAnalyze.mockResolvedValueOnce({ ...base, confidence: 'low', parsed: false }).mockRejectedValueOnce(new Error('bad'))
     await run()
     await run()
@@ -371,7 +371,7 @@ describe('processing handler: volume, flush boundaries, rollup consistency', () 
     expect(violations(emf.series(), ROLL)).toEqual([])
   })
 
-  it('[RED] two invocations accumulate (no state leaks between invocations, no double count)', async () => {
+  it('two invocations accumulate (no state leaks between invocations, no double count)', async () => {
     mockAnalyze.mockResolvedValue({ ...base })
     await run()
     await run()
@@ -381,7 +381,7 @@ describe('processing handler: volume, flush boundaries, rollup consistency', () 
 })
 
 describe('processing handler: cardinality and leakage', () => {
-  it('[RED] no tenant id, document id, document text, free-text vendor or error text in any Parsely record', async () => {
+  it('no tenant id, document id, document text, free-text vendor or error text in any Parsely record', async () => {
     mockDocumentId = DOC_ID
     mockText = `Statement for ${TEXT_SENTINEL} from ${FREE_VENDOR}`
     ddbMock.on(GetCommand).resolves({ Item: { documentId: DOC_ID, status: 'pending' } })
@@ -395,7 +395,7 @@ describe('processing handler: cardinality and leakage', () => {
     expect(violations(emf.series(), ROLL)).toEqual([])
   })
 
-  it('[RED] two tenants produce the same series (tenant is not a dimension): one rollup total', async () => {
+  it('two tenants produce the same series (tenant is not a dimension): one rollup total', async () => {
     mockAnalyze.mockResolvedValue({ ...base })
     await run('uploads/tenant-aaaa/b1/receipt.txt')
     await run('uploads/tenant-bbbb/b1/receipt.txt')
@@ -420,7 +420,7 @@ describe('processing handler: a throwing metrics call never fails the handler', 
     return attempted
   }
 
-  it('[RED] Parsely emission throws: document saved once, event emitted, legacy metrics still emitted, no processing_error record', async () => {
+  it('Parsely emission throws: document saved once, event emitted, legacy metrics still emitted, no processing_error record', async () => {
     const attempted = failParsely()
     mockAnalyze.mockResolvedValue({ ...base })
     await expect(run()).resolves.toBeUndefined()
@@ -433,7 +433,7 @@ describe('processing handler: a throwing metrics call never fails the handler', 
     expect(emf.sum('DocumentsProcessed', { service: 'data-manager' }, 'DataManager')).toBe(1)
   })
 
-  it('[RED] Parsely emission throws on the failure path: processing_error record still written once, handler resolves', async () => {
+  it('Parsely emission throws on the failure path: processing_error record still written once, handler resolves', async () => {
     const attempted = failParsely()
     mockAnalyze.mockRejectedValue(new Error('bad json'))
     await expect(run()).resolves.toBeUndefined()
@@ -443,7 +443,7 @@ describe('processing handler: a throwing metrics call never fails the handler', 
     expect(items[0].reviewReason).toBe('processing_error: bad json')
   })
 
-  it('[RED] one record failing to emit does not stop the next record being processed', async () => {
+  it('one record failing to emit does not stop the next record being processed', async () => {
     const attempted = failParsely()
     mockAnalyze.mockResolvedValue({ ...base })
     await run(`uploads/${TENANT}/b1/receipt.txt`, 3)
@@ -456,7 +456,7 @@ describe('processing handler: a throwing metrics call never fails the handler', 
 describe('processing handler: existing DataManager metrics unchanged (characterization)', () => {
   const legacy = (name: string) => emf.series('DataManager').filter((s) => s.metric === name)
 
-  it('[GUARD] success: DocumentsProcessed=1 Count and ProcessingLatency Milliseconds, dimension `service` only, namespace DataManager', async () => {
+  it('success: DocumentsProcessed=1 Count and ProcessingLatency Milliseconds, dimension `service` only, namespace DataManager', async () => {
     mockAnalyze.mockResolvedValue({ ...base })
     await run()
     const dp = legacy('DocumentsProcessed')
@@ -470,7 +470,7 @@ describe('processing handler: existing DataManager metrics unchanged (characteri
     expect(legacy('DocumentsFailed')).toHaveLength(0)
   })
 
-  it('[GUARD] failure: DocumentsFailed=1 Count, no DocumentsProcessed or ProcessingLatency in DataManager', async () => {
+  it('failure: DocumentsFailed=1 Count, no DocumentsProcessed or ProcessingLatency in DataManager', async () => {
     mockAnalyze.mockRejectedValue(new Error('boom'))
     await run()
     const df = legacy('DocumentsFailed')
@@ -480,21 +480,21 @@ describe('processing handler: existing DataManager metrics unchanged (characteri
     expect(legacy('ProcessingLatency')).toHaveLength(0)
   })
 
-  it('[GUARD] DataManager namespace contains only the three existing metric names', async () => {
+  it('DataManager namespace contains only the three existing metric names', async () => {
     mockAnalyze.mockResolvedValueOnce({ ...base }).mockRejectedValueOnce(new Error('x'))
     await run()
     await run()
     expect(emf.names('DataManager').sort()).toEqual(['DocumentsFailed', 'DocumentsProcessed', 'ProcessingLatency'])
   })
 
-  it('[GUARD] two successful records: DocumentsProcessed=2 and two latency values', async () => {
+  it('two successful records: DocumentsProcessed=2 and two latency values', async () => {
     mockAnalyze.mockResolvedValue({ ...base })
     await run(`uploads/${TENANT}/b1/receipt.txt`, 2)
     expect(legacy('DocumentsProcessed').reduce((a, s) => a + s.value, 0)).toBe(2)
     expect(legacy('ProcessingLatency').length).toBeGreaterThanOrEqual(1)
   })
 
-  it('[GUARD] saved record and DocumentProcessed event are unchanged by metrics (working fields as returned)', async () => {
+  it('saved record and DocumentProcessed event are unchanged by metrics (working fields as returned)', async () => {
     mockAnalyze.mockResolvedValue({ ...base, vendorName: FREE_VENDOR })
     await run()
     expect(putItems()).toHaveLength(1)

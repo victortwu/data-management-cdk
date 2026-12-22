@@ -1,7 +1,7 @@
 /**
  * Parsely A4 (#26): executable evidence for the naming note's Powertools claims, against the INSTALLED
  * @aws-lambda-powertools/metrics (2.33.0), plus a self-test of test/unit/helpers/emf.ts.
- * These are [GUARD] tests: they pass today and pin the library behaviour the A4 tests (and the implementation) rely on.
+ * These are tests: they pass today and pin the library behaviour the A4 tests (and the implementation) rely on.
  * If a Powertools upgrade changes any of this, these fail first.
  *
  * Note section 7 / section 4 claim                                   Result (see each test)
@@ -34,7 +34,7 @@ const make = (opts: Record<string, unknown> = {}) => {
 }
 
 describe('Powertools 2.33.0 behaviour the note relies on', () => {
-  it('[GUARD] serviceName alone yields a lowercase `service` dimension, not `Service`', () => {
+  it('serviceName alone yields a lowercase `service` dimension, not `Service`', () => {
     const m = new Metrics({ namespace: 'Parsely', serviceName: 'ingest' })
     m.addMetric('ParseFailure', MetricUnit.Count, 1)
     m.publishStoredMetrics()
@@ -42,7 +42,7 @@ describe('Powertools 2.33.0 behaviour the note relies on', () => {
     expect(dims).toEqual([['service']])
   })
 
-  it('[GUARD] adding PascalCase defaults WITHOUT clearing keeps `service` too (3 dimensions, wrong rollup)', () => {
+  it('adding PascalCase defaults WITHOUT clearing keeps `service` too (3 dimensions, wrong rollup)', () => {
     const m = new Metrics({ namespace: 'Parsely', serviceName: 'ingest', defaultDimensions: { Service: 'ingest', Environment: 'beta' } })
     m.addMetric('ParseFailure', MetricUnit.Count, 1)
     m.publishStoredMetrics()
@@ -50,14 +50,14 @@ describe('Powertools 2.33.0 behaviour the note relies on', () => {
     expect(violations(emf.series(), ROLL).join('\n')).toContain("lowercase 'service'")
   })
 
-  it('[GUARD] clearDefaultDimensions + setDefaultDimensions gives exactly Service+Environment', () => {
+  it('clearDefaultDimensions + setDefaultDimensions gives exactly Service+Environment', () => {
     const m = make()
     m.addMetric('DocumentsProcessed', MetricUnit.Count, 1)
     m.publishStoredMetrics()
     expect(emf.records()[0]._aws.CloudWatchMetrics[0].Dimensions).toEqual([['Service', 'Environment']])
   })
 
-  it('[GUARD] addDimensions twice (+ an empty set) gives detail sets plus the rollup in one record; defaults merge into each', () => {
+  it('addDimensions twice (+ an empty set) gives detail sets plus the rollup in one record; defaults merge into each', () => {
     const m = make()
     m.addDimensions({ Field: 'Vendor' })
     m.addDimensions({ Field: 'Vendor', Vendor: 'acme' })
@@ -69,7 +69,7 @@ describe('Powertools 2.33.0 behaviour the note relies on', () => {
     expect(violations(emf.series(), ROLL)).toEqual([])
   })
 
-  it('[GUARD] all metrics in one flush share every dimension set (different-dimension metrics must be flushed separately)', () => {
+  it('all metrics in one flush share every dimension set (different-dimension metrics must be flushed separately)', () => {
     const m = make()
     m.addDimensions({ DocumentType: 'financial' })
     m.addMetric('LowConfidence', MetricUnit.Count, 1)
@@ -81,7 +81,7 @@ describe('Powertools 2.33.0 behaviour the note relies on', () => {
     expect(bad.join('\n')).toContain('ParseFailure: dimension DocumentType not allowed')
   })
 
-  it('[GUARD] singleMetric emits immediately and copies the parent default dimensions, BUT re-adds a lowercase `service` (it drops serviceName)', () => {
+  it('singleMetric emits immediately and copies the parent default dimensions, BUT re-adds a lowercase `service` (it drops serviceName)', () => {
     const m = make()
     const s = m.singleMetric()
     s.addDimension('Stage', 'Classify')
@@ -94,7 +94,7 @@ describe('Powertools 2.33.0 behaviour the note relies on', () => {
     expect(violations(emf.series(), ROLL).join('\n')).toContain("lowercase 'service'")
   })
 
-  it('[GUARD] singleMetric is clean if the single instance also clears default dimensions and re-sets Service+Environment', () => {
+  it('singleMetric is clean if the single instance also clears default dimensions and re-sets Service+Environment', () => {
     const m = make()
     const s = m.singleMetric()
     s.clearDefaultDimensions()
@@ -107,7 +107,7 @@ describe('Powertools 2.33.0 behaviour the note relies on', () => {
     expect(violations(emf.series(), ROLL)).toEqual([])
   })
 
-  it('[GUARD] a flush clears request dimensions: values added after an automatic 100-value flush lose their dimensions', () => {
+  it('a flush clears request dimensions: values added after an automatic 100-value flush lose their dimensions', () => {
     const m = make()
     m.addDimensions({ DocumentType: 'financial' })
     m.addDimensions({})
@@ -119,7 +119,7 @@ describe('Powertools 2.33.0 behaviour the note relies on', () => {
     expect(emf.records()).toHaveLength(2)
   })
 
-  it('[GUARD] 101 distinct metric names split into two records (flush at 100 per record)', () => {
+  it('101 distinct metric names split into two records (flush at 100 per record)', () => {
     const m = make()
     for (let i = 0; i < 101; i++) m.addMetric(`M${i}`, MetricUnit.Count, 1)
     m.publishStoredMetrics()
@@ -128,7 +128,7 @@ describe('Powertools 2.33.0 behaviour the note relies on', () => {
     expect(recs[0]._aws.CloudWatchMetrics[0].Metrics).toHaveLength(100)
   })
 
-  it('[GUARD] namespace comes from the option, else POWERTOOLS_METRICS_NAMESPACE', () => {
+  it('namespace comes from the option, else POWERTOOLS_METRICS_NAMESPACE', () => {
     process.env.POWERTOOLS_METRICS_NAMESPACE = 'FromEnv'
     try {
       new Metrics({ serviceName: 'a' }).addMetric('X', MetricUnit.Count, 1).publishStoredMetrics()
@@ -139,7 +139,7 @@ describe('Powertools 2.33.0 behaviour the note relies on', () => {
     expect(emf.records().map((r) => r._aws.CloudWatchMetrics[0].Namespace)).toEqual(['FromEnv', 'Parsely'])
   })
 
-  it('[GUARD] publishStoredMetrics clears request dimensions and metadata; defaults stay', () => {
+  it('publishStoredMetrics clears request dimensions and metadata; defaults stay', () => {
     const m = make()
     m.addDimensions({ Field: 'Type' })
     m.addMetadata('k', 'v')
@@ -152,7 +152,7 @@ describe('Powertools 2.33.0 behaviour the note relies on', () => {
     expect(second._aws.CloudWatchMetrics[0].Dimensions).toEqual([['Service', 'Environment']])
   })
 
-  it('[GUARD] metadata is written into the EMF record (so the "no metadata leak" tests really see it)', () => {
+  it('metadata is written into the EMF record (so the "no metadata leak" tests really see it)', () => {
     const m = make()
     m.addMetadata('documentId', 'DOC-1')
     m.addMetric('X', MetricUnit.Count, 1)
@@ -162,7 +162,7 @@ describe('Powertools 2.33.0 behaviour the note relies on', () => {
 })
 
 describe('emf helper self-test', () => {
-  it('[GUARD] rollup detection: a record without the Service+Environment set is reported', () => {
+  it('rollup detection: a record without the Service+Environment set is reported', () => {
     const m = make()
     m.addDimensions({ Stage: 'Extract' })
     m.addMetric('ParseFailure', MetricUnit.Count, 1)
@@ -171,7 +171,7 @@ describe('emf helper self-test', () => {
     expect(ROLLUP).toEqual(['Environment', 'Service'])
   })
 
-  it('[GUARD] unknown metric, wrong unit and wrong Environment are reported', () => {
+  it('unknown metric, wrong unit and wrong Environment are reported', () => {
     const m = make()
     m.addMetric('Invented', MetricUnit.Count, 1)
     m.addMetric('ModelLatency', MetricUnit.Count, 1)
@@ -182,7 +182,7 @@ describe('emf helper self-test', () => {
     expect(v).toContain('Environment=beta, expected prod')
   })
 
-  it('[GUARD] array values (same metric added twice before a flush) are summed', () => {
+  it('array values (same metric added twice before a flush) are summed', () => {
     const m = make()
     m.addMetric('ParseFailure', MetricUnit.Count, 1)
     m.addMetric('ParseFailure', MetricUnit.Count, 1)

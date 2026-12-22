@@ -29,6 +29,9 @@
  *
  * Loaded with require() so each test fails individually while the module is absent.
  */
+// Makes this file a module so its `load` helper does not collide with other test scripts under tsc.
+export {}
+
 
 type Field = 'Type' | 'Vendor' | 'Date' | 'Amount' | 'InvoiceNumber'
 const load = (): {
@@ -51,7 +54,7 @@ const original = {
 }
 
 describe('correctedFields', () => {
-  it('[RED] identical values -> no corrected fields', () => {
+  it('identical values -> no corrected fields', () => {
     expect(load().correctedFields(original, { ...original })).toEqual([])
   })
 
@@ -61,18 +64,18 @@ describe('correctedFields', () => {
     ['documentDate', '2026-08-01', 'Date'],
     ['amounts', ['$475.65'], 'Amount'],
     ['invoiceNumber', 'INV-2', 'InvoiceNumber'],
-  ])('[RED] a change to %s yields only %s', (key, value, field) => {
+  ])('a change to %s yields only %s', (key, value, field) => {
     const base: any = { ...original, invoiceNumber: 'INV-1' }
     const out = load().correctedFields(base, { ...base, [key]: value })
     expect(out).toEqual([field])
   })
 
-  it('[RED] several changes are returned in the fixed enum order, once each', () => {
+  it('several changes are returned in the fixed enum order, once each', () => {
     const w = { ...original, amounts: ['$1.00'], documentDate: '2026-01-01', vendorName: 'x', documentType: 'tax' }
     expect(load().correctedFields(original, w)).toEqual(['Type', 'Vendor', 'Date', 'Amount'])
   })
 
-  it('[RED] fields outside the five never count (subType, description, contactName, confidence, status, reviewNotes)', () => {
+  it('fields outside the five never count (subType, description, contactName, confidence, status, reviewNotes)', () => {
     const w = {
       ...original,
       subType: 'invoice',
@@ -85,7 +88,7 @@ describe('correctedFields', () => {
     expect(load().correctedFields(original, w)).toEqual([])
   })
 
-  it('[RED] amounts: added element, removed element, reordered element all count; equal copy does not', () => {
+  it('amounts: added element, removed element, reordered element all count; equal copy does not', () => {
     const f = load().correctedFields
     expect(f(original, { ...original, amounts: [...original.amounts, '$1.00'] })).toEqual(['Amount'])
     expect(f(original, { ...original, amounts: ['$475.65'] })).toEqual(['Amount'])
@@ -93,25 +96,25 @@ describe('correctedFields', () => {
     expect(f(original, { ...original, amounts: [...original.amounts] })).toEqual([])
   })
 
-  it('[RED] value present where the model had none is a correction; both absent is not', () => {
+  it('value present where the model had none is a correction; both absent is not', () => {
     const f = load().correctedFields
     const { vendorName: _v, ...noVendor } = original
     expect(f(noVendor, { ...noVendor, vendorName: 'globex' })).toEqual(['Vendor'])
     expect(f(noVendor, { ...noVendor })).toEqual([])
   })
 
-  it('[RED] value removed by the human (present -> undefined/absent) is a correction', () => {
+  it('value removed by the human (present -> undefined/absent) is a correction', () => {
     const { documentDate: _d, ...noDate } = original
     expect(load().correctedFields(original, noDate)).toEqual(['Date'])
   })
 
-  it('[RED] strict comparison: whitespace or case difference is a change', () => {
+  it('strict comparison: whitespace or case difference is a change', () => {
     const f = load().correctedFields
     expect(f(original, { ...original, vendorName: 'Acme-Supplies' })).toEqual(['Vendor'])
     expect(f(original, { ...original, vendorName: 'acme-supplies ' })).toEqual(['Vendor'])
   })
 
-  it('[RED] does not mutate its inputs', () => {
+  it('does not mutate its inputs', () => {
     const o = JSON.parse(JSON.stringify(original))
     const w = { ...JSON.parse(JSON.stringify(original)), vendorName: 'z' }
     const o2 = JSON.stringify(o)
@@ -129,7 +132,7 @@ describe('correctedFields', () => {
     ['undefined working', original, undefined],
     ['array working', original, []],
     ['both undefined', undefined, undefined],
-  ])('[RED] never throws and returns [] for %s', (_n, o, w) => {
+  ])('never throws and returns [] for %s', (_n, o, w) => {
     let out: unknown
     expect(() => {
       out = load().correctedFields(o, w)
@@ -137,11 +140,11 @@ describe('correctedFields', () => {
     expect(out).toEqual([])
   })
 
-  it('[RED] wrong-typed values (number type, object amounts) do not throw', () => {
+  it('wrong-typed values (number type, object amounts) do not throw', () => {
     expect(() => load().correctedFields({ documentType: 5, amounts: { a: 1 } }, { documentType: 6, amounts: 'x' })).not.toThrow()
   })
 
-  it('[RED] only enum values are ever returned', () => {
+  it('only enum values are ever returned', () => {
     const out = load().correctedFields(original, { ...original, documentType: 't', vendorName: 'v', documentDate: 'd', amounts: [] })
     const allowed = ['Type', 'Vendor', 'Date', 'Amount', 'InvoiceNumber']
     for (const f of out) expect(allowed).toContain(f)
@@ -151,11 +154,11 @@ describe('correctedFields', () => {
 describe('toVendorDimension', () => {
   const ids = ['acme-supplies', 'globex']
 
-  it('[RED] configured id returns that id', () => {
+  it('configured id returns that id', () => {
     expect(load().toVendorDimension('acme-supplies', ids)).toBe('acme-supplies')
   })
 
-  it('[RED] case and surrounding whitespace match, and the configured spelling is returned (not the input)', () => {
+  it('case and surrounding whitespace match, and the configured spelling is returned (not the input)', () => {
     expect(load().toVendorDimension('  ACME-Supplies ', ids)).toBe('acme-supplies')
     expect(load().toVendorDimension('GLOBEX', ['Globex'])).toBe('Globex')
   })
@@ -170,19 +173,19 @@ describe('toVendorDimension', () => {
     ['__proto__', '__proto__'],
     ['constructor', 'constructor'],
     ['toString', 'toString'],
-  ])('[RED] %s -> Other', (_n, v) => {
+  ])('%s -> Other', (_n, v) => {
     expect(load().toVendorDimension(v, ids)).toBe('Other')
   })
 
-  it.each([[undefined], [null], [5], [{}], [['acme-supplies']]])('[RED] non-string vendor %j -> Other', (v) => {
+  it.each([[undefined], [null], [5], [{}], [['acme-supplies']]])('non-string vendor %j -> Other', (v) => {
     expect(load().toVendorDimension(v, ids)).toBe('Other')
   })
 
-  it.each([[[]], [undefined], [null]])('[RED] no configured ids (%j) -> Other', (cfg) => {
+  it.each([[[]], [undefined], [null]])('no configured ids (%j) -> Other', (cfg) => {
     expect(load().toVendorDimension('acme-supplies', cfg as any)).toBe('Other')
   })
 
-  it('[RED] result is always a configured id or Other, never the input text (property over mixed inputs)', () => {
+  it('result is always a configured id or Other, never the input text (property over mixed inputs)', () => {
     const inputs = ['acme-supplies', 'Initech', 'x'.repeat(5000), 'a b c', '日本語', 'ACME-SUPPLIES', ' globex', '', 'other']
     for (const i of inputs) {
       const out = load().toVendorDimension(i, ids)
@@ -190,7 +193,7 @@ describe('toVendorDimension', () => {
     }
   })
 
-  it('[RED] long id lists: only listed ids match (no regex or prefix matching)', () => {
+  it('long id lists: only listed ids match (no regex or prefix matching)', () => {
     const many = Array.from({ length: 500 }, (_, i) => `vendor-${i}`)
     expect(load().toVendorDimension('vendor-499', many)).toBe('vendor-499')
     expect(load().toVendorDimension('vendor-5000', many)).toBe('Other')

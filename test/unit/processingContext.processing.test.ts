@@ -4,7 +4,7 @@
  * ASSUMPTIONS: processingContext is a top-level attribute of the same single Put Item.
  *   The adapter mock exposes `modelId` through a getter (the handler creates the adapter once at import).
  *   latencyMs is measured around llm.analyze; promptHash from the string returned by buildBedrockPrompt.
- * feature absent. [GUARD] passes today, must stay green.
+ * feature absent. passes today, must stay green.
  */
 import { createHash } from 'crypto'
 import { S3Client } from '@aws-sdk/client-s3'
@@ -207,7 +207,7 @@ describe('processing handler: no leak of `parsed`', () => {
     expect(Object.keys(item.originalOutput ?? {})).not.toContain('parsed')
   })
 
-  it('[GUARD] event Detail keys are exactly the canonical set (no parsed, no processingContext)', async () => {
+  it('event Detail keys are exactly the canonical set (no parsed, no processingContext)', async () => {
     mockAnalyze.mockResolvedValue({ ...good })
     await run()
     expect(Object.keys(detail()).sort()).toEqual([...CANONICAL_DETAIL_KEYS].sort())
@@ -217,7 +217,7 @@ describe('processing handler: no leak of `parsed`', () => {
     expect(raw).not.toContain('promptHash')
   })
 
-  it('[GUARD] working values unchanged by a result that carries parsed', async () => {
+  it('working values unchanged by a result that carries parsed', async () => {
     mockAnalyze.mockResolvedValue({ ...good, documentDate: '2026-07-25' })
     await run()
     expect(putItems()[0]).toMatchObject({
@@ -228,7 +228,7 @@ describe('processing handler: no leak of `parsed`', () => {
 })
 
 describe('processing handler: paths without a model call', () => {
-  it('[GUARD] pre-classified upload: no analyze, no Put, Update has no processingContext', async () => {
+  it('pre-classified upload: no analyze, no Put, Update has no processingContext', async () => {
     mockDocumentId = 'doc1'
     ddbMock.on(GetCommand).resolves({ Item: { documentId: 'doc1', status: 'processed' } })
     ddbMock.on(UpdateCommand).resolves({ Attributes: { documentId: 'doc1', status: 'processed' } })
@@ -238,7 +238,7 @@ describe('processing handler: paths without a model call', () => {
     expect(JSON.stringify(ddbMock.commandCalls(UpdateCommand).map((c) => c.args[0].input))).not.toContain('processingContext')
   })
 
-  it('[GUARD] analyze rejects: processing_error record has no processingContext', async () => {
+  it('analyze rejects: processing_error record has no processingContext', async () => {
     mockAnalyze.mockRejectedValue(new Error('model unavailable'))
     await run()
     expect(putItems()).toHaveLength(1)
@@ -246,7 +246,7 @@ describe('processing handler: paths without a model call', () => {
     expect(Object.keys(putItems()[0])).not.toContain('processingContext')
   })
 
-  it('[GUARD] malformed model output that throws inside the adapter goes to processing_error (unchanged)', async () => {
+  it('malformed model output that throws inside the adapter goes to processing_error (unchanged)', async () => {
     mockAnalyze.mockRejectedValue(new SyntaxError('Unexpected token'))
     await run()
     expect(putItems()[0].reviewReason).toMatch(/^processing_error:/)

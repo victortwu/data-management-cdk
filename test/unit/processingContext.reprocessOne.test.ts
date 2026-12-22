@@ -119,7 +119,7 @@ describe('reprocessOne reclassify: processingContext', () => {
     expect(ebMock.commandCalls(PutEventsCommand)).toHaveLength(1)
   })
 
-  it('[GUARD] emit-only does not classify or write; stale context untouched (no Put)', async () => {
+  it('emit-only does not classify or write; stale context untouched (no Put)', async () => {
     ddbMock.on(GetCommand).resolves({ Item: { ...storedDoc, processingContext: stale } })
     const res = await reprocessOne(TENANT, DOC_ID, ev(), ddb)
     expect(res.statusCode).toBe(200)
@@ -127,7 +127,7 @@ describe('reprocessOne reclassify: processingContext', () => {
     expect(ddbMock.commandCalls(PutCommand)).toHaveLength(0)
   })
 
-  it('[GUARD] wrong tenant / missing doc: 404, nothing classified or written', async () => {
+  it('wrong tenant / missing doc: 404, nothing classified or written', async () => {
     ddbMock.on(GetCommand).resolves({})
     const res = await reprocessOne('other-tenant', DOC_ID, ev({ mode: 'reclassify' }), ddb)
     expect(res.statusCode).toBe(404)

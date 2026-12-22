@@ -18,7 +18,7 @@
  *   - The DynamoDB stub honours ProjectionExpression and ReturnValues (ALL_OLD / ALL_NEW), so an implementation that forgets to
  *     read `originalOutput` is caught. Pre-state may come from the existing GetCommand or ALL_OLD; either works.
  *   - Metric failure never changes the HTTP result or the update.
- * [RED] fails today (feature absent). [GUARD] passes today.
+ * fails today (feature absent). passes today.
  */
 process.env.CONFIG_TABLE = 'test-config-table'
 process.env.DOCUMENT_TABLE = 'docs'
@@ -123,7 +123,7 @@ const control = async () => {
 const field = (f: string) => emf.sum('FieldCorrected', { ...ROLL, Field: f })
 
 describe('PATCH FieldCorrected: changed fields only', () => {
-  it('[RED] vendor corrected: FieldCorrected{Field=Vendor}=1 and rollup=1, HTTP 200', async () => {
+  it('vendor corrected: FieldCorrected{Field=Vendor}=1 and rollup=1, HTTP 200', async () => {
     const res = await patch({ vendorName: 'globex' })
     expect(res.statusCode).toBe(200)
     expect(field('Vendor')).toBe(1)
@@ -131,7 +131,7 @@ describe('PATCH FieldCorrected: changed fields only', () => {
     expect(violations(emf.series(), ROLL)).toEqual([])
   })
 
-  it('[RED] type, vendor, date and amount corrected in one request: one count per field, rollup 4', async () => {
+  it('type, vendor, date and amount corrected in one request: one count per field, rollup 4', async () => {
     await patch({ documentType: 'tax', vendorName: 'globex', documentDate: '2026-08-01', amounts: ['$1.00'] })
     expect(field('Type')).toBe(1)
     expect(field('Vendor')).toBe(1)
@@ -141,7 +141,7 @@ describe('PATCH FieldCorrected: changed fields only', () => {
     expect(violations(emf.series(), ROLL)).toEqual([])
   })
 
-  it('[RED] value re-sent equal to the original: no FieldCorrected', async () => {
+  it('value re-sent equal to the original: no FieldCorrected', async () => {
     const res = await patch({ vendorName: 'acme-supplies', documentType: 'financial' })
     expect(res.statusCode).toBe(200)
     expect(emf.total('FieldCorrected', ROLL)).toBe(0)
@@ -154,19 +154,19 @@ describe('PATCH FieldCorrected: changed fields only', () => {
     [{ subType: 'invoice' }],
     [{ contactName: 'Someone Else' }],
     [{ description: 'edited' }],
-  ])('[GUARD] non-tracked field %j emits no FieldCorrected', async (body) => {
+  ])('non-tracked field %j emits no FieldCorrected', async (body) => {
     const res = await patch(body)
     expect(res.statusCode).toBe(200)
     expect(emf.total('FieldCorrected', ROLL)).toBe(0)
   })
 
-  it('[GUARD] a PATCH naming only observation attributes is rejected (D5) and emits nothing', async () => {
+  it('a PATCH naming only observation attributes is rejected (D5) and emits nothing', async () => {
     const res = await patch({ originalOutput: { vendorName: 'x' }, vendorMatch: 'Id', processingContext: {} })
     expect(res.statusCode).toBe(400)
     expect(emf.total('FieldCorrected', ROLL)).toBe(0)
   })
 
-  it('[RED] observation attributes in the body next to a real edit do not count as fields', async () => {
+  it('observation attributes in the body next to a real edit do not count as fields', async () => {
     await patch({ vendorName: 'globex', originalOutput: { vendorName: 'globex' } })
     expect(emf.total('FieldCorrected', ROLL)).toBe(1)
     expect(field('Vendor')).toBe(1)
@@ -175,13 +175,13 @@ describe('PATCH FieldCorrected: changed fields only', () => {
 })
 
 describe('PATCH FieldCorrected: no double counting', () => {
-  it('[RED] same correction sent twice (retry / double delivery): counted once', async () => {
+  it('same correction sent twice (retry / double delivery): counted once', async () => {
     await patch({ vendorName: 'globex' })
     await patch({ vendorName: 'globex' })
     expect(field('Vendor')).toBe(1)
   })
 
-  it('[RED] an earlier correction is not re-counted by a later PATCH of another field', async () => {
+  it('an earlier correction is not re-counted by a later PATCH of another field', async () => {
     await patch({ documentType: 'tax' })
     await patch({ vendorName: 'globex' })
     expect(field('Type')).toBe(1)
@@ -189,14 +189,14 @@ describe('PATCH FieldCorrected: no double counting', () => {
     expect(emf.total('FieldCorrected', ROLL)).toBe(2)
   })
 
-  it('[RED] a PATCH of reviewNotes on an already-corrected document emits nothing', async () => {
+  it('a PATCH of reviewNotes on an already-corrected document emits nothing', async () => {
     store = { ...store, vendorName: 'globex' }
     await patch({ reviewNotes: 'checked' })
     expect(emf.total('FieldCorrected', ROLL)).toBe(0)
     await control()
   })
 
-  it('[RED] setting a corrected field back to the original value is not a correction', async () => {
+  it('setting a corrected field back to the original value is not a correction', async () => {
     store = { ...store, vendorName: 'globex' }
     await patch({ vendorName: 'acme-supplies' })
     expect(emf.total('FieldCorrected', ROLL)).toBe(0)
@@ -205,7 +205,7 @@ describe('PATCH FieldCorrected: no double counting', () => {
 })
 
 describe('PATCH FieldCorrected: only when originalOutput exists (D7)', () => {
-  it('[RED] document without originalOutput (old item): 200, no FieldCorrected, nothing emitted', async () => {
+  it('document without originalOutput (old item): 200, no FieldCorrected, nothing emitted', async () => {
     const { originalOutput: _o, ...old } = store
     store = old
     const res = await patch({ vendorName: 'globex', documentType: 'tax' })
@@ -214,7 +214,7 @@ describe('PATCH FieldCorrected: only when originalOutput exists (D7)', () => {
     await control()
   })
 
-  it.each([[null], ['not a map'], [[]], [{}]])('[RED] malformed originalOutput %j: 200, no FieldCorrected', async (oo) => {
+  it.each([[null], ['not a map'], [[]], [{}]])('malformed originalOutput %j: 200, no FieldCorrected', async (oo) => {
     store = { ...store, originalOutput: oo }
     const res = await patch({ vendorName: 'globex' })
     expect(res.statusCode).toBe(200)
@@ -222,7 +222,7 @@ describe('PATCH FieldCorrected: only when originalOutput exists (D7)', () => {
     await control()
   })
 
-  it('[RED] originalOutput lacking a field (model returned no vendor): a human-entered vendor counts', async () => {
+  it('originalOutput lacking a field (model returned no vendor): a human-entered vendor counts', async () => {
     const { vendorName: _v, ...noVendor } = original
     store = { ...store, vendorName: undefined, originalOutput: noVendor }
     await patch({ vendorName: 'globex' })
@@ -231,35 +231,35 @@ describe('PATCH FieldCorrected: only when originalOutput exists (D7)', () => {
 })
 
 describe('PATCH FieldCorrected: Vendor dimension', () => {
-  it('[RED] has a Field-only series and a Field+Vendor series, Vendor being a configured id', async () => {
+  it('has a Field-only series and a Field+Vendor series, Vendor being a configured id', async () => {
     await patch({ documentType: 'tax' }) // vendor unchanged = acme-supplies (configured)
     expect(field('Type')).toBe(1)
     expect(emf.sum('FieldCorrected', { ...ROLL, Field: 'Type', Vendor: 'acme-supplies' })).toBe(1)
     expect(violations(emf.series(), ROLL)).toEqual([])
   })
 
-  it('[RED] correcting to a configured vendor: Vendor dimension is a configured id (original or corrected)', async () => {
+  it('correcting to a configured vendor: Vendor dimension is a configured id (original or corrected)', async () => {
     await patch({ vendorName: 'globex' })
     const vendors = emf.dimValues('FieldCorrected', 'Vendor')
     expect(vendors.length).toBeGreaterThan(0)
     for (const v of vendors) expect(['acme-supplies', 'globex']).toContain(v)
   })
 
-  it('[RED] correcting to a free-text vendor: Vendor is a configured id or Other, never the text', async () => {
+  it('correcting to a free-text vendor: Vendor is a configured id or Other, never the text', async () => {
     await patch({ vendorName: FREE_VENDOR })
     expect(field('Vendor')).toBe(1)
     for (const v of emf.dimValues('FieldCorrected', 'Vendor')) expect(['acme-supplies', 'Other']).toContain(v)
     expect(leaks(emf.records(), [FREE_VENDOR, 'Zebra'])).toEqual([])
   })
 
-  it('[RED] original vendor not configured: Vendor dimension is Other', async () => {
+  it('original vendor not configured: Vendor dimension is Other', async () => {
     store = { ...store, vendorName: 'Legacy Vendor Co', originalOutput: { ...original, vendorName: 'Legacy Vendor Co' } }
     await patch({ documentType: 'tax' })
     expect(emf.sum('FieldCorrected', { ...ROLL, Field: 'Type', Vendor: 'Other' })).toBe(1)
     expect(leaks(emf.records(), ['Legacy Vendor Co'])).toEqual([])
   })
 
-  it('[RED] config lookup fails: FieldCorrected still emitted without a Vendor set, PATCH still 200', async () => {
+  it('config lookup fails: FieldCorrected still emitted without a Vendor set, PATCH still 200', async () => {
     ddbMock.on(QueryCommand).rejects(new Error('config down'))
     const res = await patch({ documentType: 'tax' })
     expect(res.statusCode).toBe(200)
@@ -267,7 +267,7 @@ describe('PATCH FieldCorrected: Vendor dimension', () => {
     expect(emf.dimValues('FieldCorrected', 'Vendor')).toEqual([])
   })
 
-  it("[RED] config query uses the caller's tenant only", async () => {
+  it("config query uses the caller's tenant only", async () => {
     await patch({ documentType: 'tax' })
     const q = ddbMock.commandCalls(QueryCommand).map((c) => c.args[0].input as any)
     expect(q.length).toBeGreaterThanOrEqual(1)
@@ -279,7 +279,7 @@ describe('PATCH FieldCorrected: Vendor dimension', () => {
 })
 
 describe('PATCH FieldCorrected: failed requests and isolation', () => {
-  it('[GUARD] document not found (conditional check fails): 404 and no FieldCorrected', async () => {
+  it('document not found (conditional check fails): 404 and no FieldCorrected', async () => {
     ddbMock.on(UpdateCommand).callsFake(async () => {
       const e = new Error('cond')
       e.name = 'ConditionalCheckFailedException'
@@ -290,7 +290,7 @@ describe('PATCH FieldCorrected: failed requests and isolation', () => {
     expect(emf.total('FieldCorrected', ROLL)).toBe(0)
   })
 
-  it('[GUARD] stale version (409): no FieldCorrected', async () => {
+  it('stale version (409): no FieldCorrected', async () => {
     ddbMock.on(UpdateCommand).callsFake(async () => {
       const e = new Error('cond')
       e.name = 'ConditionalCheckFailedException'
@@ -302,20 +302,20 @@ describe('PATCH FieldCorrected: failed requests and isolation', () => {
     expect(emf.total('FieldCorrected', ROLL)).toBe(0)
   })
 
-  it('[GUARD] DynamoDB update fails (throws): the error still propagates as before and nothing is counted', async () => {
+  it('DynamoDB update fails (throws): the error still propagates as before and nothing is counted', async () => {
     ddbMock.on(UpdateCommand).rejects(new Error('ProvisionedThroughputExceeded'))
     await expect(patch({ vendorName: 'globex' })).rejects.toThrow('ProvisionedThroughputExceeded')
     expect(emf.total('FieldCorrected', ROLL)).toBe(0)
   })
 
-  it('[RED] no tenant id, document id, free-text vendor or document value appears in any record', async () => {
+  it('no tenant id, document id, free-text vendor or document value appears in any record', async () => {
     await patch({ vendorName: FREE_VENDOR, documentType: 'Invoice about ZEBRA-TEXT-9917', amounts: ['$99.99'] })
     expect(emf.series().length).toBeGreaterThan(0)
     expect(leaks(emf.records(), [TENANT, DOC_ID, FREE_VENDOR, 'ZEBRA-TEXT-9917', '99.99'])).toEqual([])
     expect(violations(emf.series(), ROLL)).toEqual([])
   })
 
-  it('[RED] versioned PATCH (optimistic concurrency) counts exactly like an unversioned one', async () => {
+  it('versioned PATCH (optimistic concurrency) counts exactly like an unversioned one', async () => {
     store.version = 2
     const res = await patch({ vendorName: 'globex', version: 2 })
     expect(res.statusCode).toBe(200)
@@ -340,7 +340,7 @@ describe('PATCH FieldCorrected: a throwing metrics call never fails the PATCH', 
     return attempted
   }
 
-  it('[RED] emission throws: 200, update applied once, response body unchanged', async () => {
+  it('emission throws: 200, update applied once, response body unchanged', async () => {
     const attempted = failParsely()
     const res = await patch({ vendorName: 'globex' })
     expect(attempted.length).toBeGreaterThan(0)
@@ -349,7 +349,7 @@ describe('PATCH FieldCorrected: a throwing metrics call never fails the PATCH', 
     expect(ddbMock.commandCalls(UpdateCommand)).toHaveLength(1)
   })
 
-  it('[GUARD] response body for a corrected PATCH equals the stored item (metrics do not add fields)', async () => {
+  it('response body for a corrected PATCH equals the stored item (metrics do not add fields)', async () => {
     const res = await patch({ vendorName: 'globex' })
     const body = JSON.parse(res.body)
     expect(Object.keys(body).sort()).toEqual(Object.keys(store).sort())

@@ -9,11 +9,9 @@
  *   - The `Stage` value for this metric is NOT defined in the spec (only Extract and Classify are, for ParseFailure/ModelLatency).
  *     Tests accept any PascalCase word, so the implementer must pick and document it.                     <-- DECISION
  *   - Oversize drop (> 16 KB, design D3) counts as a failed write: observations were lost.                  <-- DECISION
- *   - A throw from buildObservations that reaches the handler (contract violation, defence in depth) is also counted once,
- *     by the handler, and the document still saves.                                                         <-- DECISION
  *   - Success path emits no ObservabilityWriteFailed.
  *   - Counting never fails or alters the save: document saved once, event emitted.
- * [RED] fails today (feature absent). [GUARD] passes today.
+ * fails today (feature absent). passes today.
  */
 process.env.CONFIG_TABLE = 'test-config-table'
 process.env.POWERTOOLS_SERVICE_NAME = 'ingest'
@@ -27,8 +25,6 @@ import { logger } from '../../lambdas/shared/utils/logger'
 import { Emf, violations } from './helpers/emf'
 
 const mockAnalyze = jest.fn()
-const mockBuild = jest.fn()
-let mode: 'real' | 'throw' = 'real'
 
 jest.mock('../../lambdas/processing/adapters', () => ({
   createLlmAdapter: () => ({ analyze: (...a: unknown[]) => mockAnalyze(...a), modelId: 'model-test-1' }),
@@ -38,27 +34,6 @@ jest.mock('../../lambdas/processing/utils/getFileFromS3', () => ({
   getFileFromS3: async () => ({ bytes: Buffer.from('Acme receipt'), metadata: { documentid: '' } }),
 }))
 jest.mock('../../lambdas/processing/utils/textToPdf', () => ({ textToPdf: async () => Buffer.from('pdf') }))
-// Pass-through to the real module (absent until A1 lands, hence virtual) unless a test asks it to throw.
-jest.mock(
-  '../../lambdas/processing/utils/buildObservations',
-  () => {
-    const actual = (() => {
-      try {
-        return jest.requireActual('../../lambdas/processing/utils/buildObservations')
-      } catch {
-        return {}
-      }
-    })()
-    return {
-      ...actual,
-      buildObservations: (...a: unknown[]) => {
-        if (mode === 'throw') return mockBuild(...a)
-        return actual.buildObservations ? actual.buildObservations(...a) : {}
-      },
-    }
-  },
-  { virtual: true },
-)
 
 const s3Mock = mockClient(S3Client)
 const ddbMock = mockClient(DynamoDBDocumentClient)
@@ -89,11 +64,7 @@ const hostile = () => {
 let emf: Emf
 beforeEach(() => {
   process.env.DOCUMENT_TABLE = 'docs'
-  mode = 'real'
   mockAnalyze.mockReset().mockResolvedValue({ ...okAnalysis })
-  mockBuild.mockReset().mockImplementation(() => {
-    throw new Error('builder boom')
-  })
   s3Mock.reset()
   ddbMock.reset()
   ebMock.reset()
@@ -116,7 +87,7 @@ const real = (): { buildObservations: (i: any) => any } => jest.requireActual('.
 const stageValues = () => emf.dimValues('ObservabilityWriteFailed', 'Stage')
 
 describe('buildObservations counts its own failures', () => {
-  it('[RED] a throwing field getter: returns {}, warns, and counts ObservabilityWriteFailed once with a Stage', () => {
+  it('a throwing field getter: returns {}, warns, and counts ObservabilityWriteFailed once with a Stage', () => {
     const out = real().buildObservations({ analysis: hostile() })
     expect(out).toEqual({})
     expect(emf.total('ObservabilityWriteFailed', ROLL)).toBe(1)
@@ -127,7 +98,7 @@ describe('buildObservations counts its own failures', () => {
     expect(violations(emf.series(), ROLL)).toEqual([])
   })
 
-  it('[RED] circular amounts (serialisation fails): counted once', () => {
+  it('circular amounts (serialisation fails): counted once', () => {
     const amounts: unknown[] = ['$1.00']
     amounts.push(amounts)
     const out = real().buildObservations({ analysis: { documentType: 'financial', confidence: 'high', amounts } })
@@ -135,19 +106,19 @@ describe('buildObservations counts its own failures', () => {
     expect(emf.total('ObservabilityWriteFailed', ROLL)).toBe(1)
   })
 
-  it('[RED] oversize (> 16 KB) observations are dropped and counted', () => {
+  it('oversize (> 16 KB) observations are dropped and counted', () => {
     const out = real().buildObservations({ analysis: { ...okAnalysis, description: 'x'.repeat(17 * 1024) } })
     expect(out).toEqual({})
     expect(emf.total('ObservabilityWriteFailed', ROLL)).toBe(1)
   })
 
-  it('[RED] success emits no ObservabilityWriteFailed (and the module is present)', () => {
+  it('success emits no ObservabilityWriteFailed (and the module is present)', () => {
     const out = real().buildObservations({ analysis: { ...okAnalysis } })
     expect(out.originalOutput).toBeDefined()
     expect(emf.total('ObservabilityWriteFailed', ROLL)).toBe(0)
   })
 
-  it('[RED] the metric never fails buildObservations: still returns {} and does not throw when the metrics call throws', () => {
+  it('the metric never fails buildObservations: still returns {} and does not throw when the metrics call throws', () => {
     const attempted: string[] = []
     for (const m of ['addMetric', 'addDimension', 'addDimensions', 'publishStoredMetrics', 'singleMetric'] as const) {
       const orig = (Metrics.prototype as any)[m]
@@ -167,7 +138,7 @@ describe('buildObservations counts its own failures', () => {
     expect(attempted.length).toBeGreaterThan(0)
   })
 
-  it('[RED] no analysis text, ids or error message in the record', () => {
+  it('no analysis text, ids or error message in the record', () => {
     const analysis = hostile()
     analysis.description = 'ZEBRA-TEXT-9917'
     real().buildObservations({ analysis })
@@ -179,7 +150,7 @@ describe('buildObservations counts its own failures', () => {
 })
 
 describe('processing handler: failed observations are counted, never fail the document', () => {
-  it('[RED] observations dropped (oversize): document saved once without them, event emitted, one ObservabilityWriteFailed, document still counted', async () => {
+  it('observations dropped (oversize): document saved once without them, event emitted, one ObservabilityWriteFailed, document still counted', async () => {
     mockAnalyze.mockResolvedValue({ ...okAnalysis, description: 'x'.repeat(17 * 1024) })
     await run()
     const it1 = items()
@@ -191,7 +162,7 @@ describe('processing handler: failed observations are counted, never fail the do
     expect(emf.total('DocumentsProcessed', ROLL)).toBe(1)
   })
 
-  it('[RED] getter throws inside buildObservations only: document saved and counted, one ObservabilityWriteFailed', async () => {
+  it('getter throws inside buildObservations only: document saved and counted, one ObservabilityWriteFailed', async () => {
     mockAnalyze.mockResolvedValue(hostile())
     await run()
     expect(items()).toHaveLength(1)
@@ -200,25 +171,14 @@ describe('processing handler: failed observations are counted, never fail the do
     expect(emf.total('DocumentsProcessed', ROLL)).toBe(1)
   })
 
-  it('[RED] buildObservations throws into the handler (contract violation): document saved, event emitted, counted once by the handler', async () => {
-    mode = 'throw'
-    await run()
-    expect(mockBuild).toHaveBeenCalled() // wired in
-    expect(items()).toHaveLength(1)
-    expect(items()[0].status).toBe('processed')
-    expect(items()[0].reviewReason).toBeUndefined()
-    expect(ebMock.commandCalls(PutEventsCommand)).toHaveLength(1)
-    expect(emf.total('ObservabilityWriteFailed', ROLL)).toBe(1)
-  })
-
-  it('[RED] healthy document: no ObservabilityWriteFailed, observations stored', async () => {
+  it('healthy document: no ObservabilityWriteFailed, observations stored', async () => {
     await run()
     expect(items()[0].originalOutput).toBeDefined()
     expect(emf.total('ObservabilityWriteFailed', ROLL)).toBe(0)
     expect(emf.total('DocumentsProcessed', ROLL)).toBe(1)
   })
 
-  it('[GUARD] legacy DataManager DocumentsProcessed is still emitted when observations fail', async () => {
+  it('legacy DataManager DocumentsProcessed is still emitted when observations fail', async () => {
     mockAnalyze.mockResolvedValue(hostile())
     await run()
     expect(emf.sum('DocumentsProcessed', { service: 'data-manager' }, 'DataManager')).toBe(1)

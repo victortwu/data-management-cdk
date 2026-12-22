@@ -18,7 +18,7 @@
  *     Existing variables on those functions are unchanged; the Archive Lambda is untouched.
  *   - Resource-type counts below are the BASELINE captured from the unmodified stacks (stage Beta, 2026-12-13).
  *     Beta/Gamma/other: baseline + 1 Dashboard. Prod: baseline + 1 Dashboard + 1 Alarm. API stack: baseline unchanged.
- * [RED] fails today (feature absent). [GUARD] passes today.
+ * fails today (feature absent). passes today.
  */
 import * as cdk from 'aws-cdk-lib'
 import { Template } from 'aws-cdk-lib/assertions'
@@ -92,32 +92,32 @@ const HEADLINE = [
 ]
 
 describe('baseline characterization of the unmodified stacks', () => {
-  it('[GUARD] Beta processing stack resource types equal the captured baseline plus only allowed A4 additions', () => {
+  it('Beta processing stack resource types equal the captured baseline plus only allowed A4 additions', () => {
     const c = counts(build('Beta').processing)
     const { 'AWS::CloudWatch::Dashboard': dash, ...rest } = c
     expect(rest).toEqual(PROCESSING_BASELINE)
     expect(dash === undefined || dash === 1).toBe(true)
   })
-  it('[GUARD] Beta API stack resource types equal the captured baseline', () => {
+  it('Beta API stack resource types equal the captured baseline', () => {
     expect(counts(build('Beta').api)).toEqual(API_BASELINE)
   })
 })
 
 describe('parse-failure alarm: prod only', () => {
-  it.each(NON_PROD)('[GUARD] stage %s has no alarm of any kind', (stage) => {
+  it.each(NON_PROD)('stage %s has no alarm of any kind', (stage) => {
     const { processing, api } = build(stage)
     processing.resourceCountIs('AWS::CloudWatch::Alarm', 0)
     processing.resourceCountIs('AWS::CloudWatch::CompositeAlarm', 0)
     api.resourceCountIs('AWS::CloudWatch::Alarm', 0)
   })
 
-  it.each(PROD)('[RED] stage %s (lower-cased prod) has exactly one alarm, in the processing stack, none in the API stack', (stage) => {
+  it.each(PROD)('stage %s (lower-cased prod) has exactly one alarm, in the processing stack, none in the API stack', (stage) => {
     const { processing, api } = build(stage)
     processing.resourceCountIs('AWS::CloudWatch::Alarm', 1)
     api.resourceCountIs('AWS::CloudWatch::Alarm', 0)
   })
 
-  it('[RED] alarm is metric math ParseFailure / DocumentsProcessed on the Service+Environment rollup, Environment=prod, Service=ingest', () => {
+  it('alarm is metric math ParseFailure / DocumentsProcessed on the Service+Environment rollup, Environment=prod, Service=ingest', () => {
     const [alarm] = alarms(build('Prod').processing)
     expect(alarm).toBeDefined()
     const metrics: any[] = alarm.Properties.Metrics
@@ -140,7 +140,7 @@ describe('parse-failure alarm: prod only', () => {
     expect(divides).toBe(true)
   })
 
-  it('[RED] threshold 0.2, GreaterThanThreshold, 3 evaluation periods of 1 hour, missing data is not breaching', () => {
+  it('threshold 0.2, GreaterThanThreshold, 3 evaluation periods of 1 hour, missing data is not breaching', () => {
     const [alarm] = alarms(build('Prod').processing)
     expect(alarm.Properties).toMatchObject({
       Threshold: 0.2,
@@ -154,7 +154,7 @@ describe('parse-failure alarm: prod only', () => {
     expect(alarm.Properties.MetricName).toBeUndefined() // metric math, not a single metric
   })
 
-  it('[RED] minimum-volume guard: an IF() expression tests DocumentsProcessed against the literal 10', () => {
+  it('minimum-volume guard: an IF() expression tests DocumentsProcessed against the literal 10', () => {
     const [alarm] = alarms(build('Prod').processing)
     const dpId = alarm.Properties.Metrics.find((m: any) => m.MetricStat?.Metric.MetricName === 'DocumentsProcessed').Id
     const guard = alarm.Properties.Metrics.filter((m: any) => m.Expression).find(
@@ -163,7 +163,7 @@ describe('parse-failure alarm: prod only', () => {
     expect(guard).toBeDefined()
   })
 
-  it('[RED] alarm adds no other resource (no SNS topic, no extra IAM) beyond baseline + Dashboard + Alarm', () => {
+  it('alarm adds no other resource (no SNS topic, no extra IAM) beyond baseline + Dashboard + Alarm', () => {
     expect(counts(build('Prod').processing)).toEqual({
       ...PROCESSING_BASELINE,
       'AWS::CloudWatch::Dashboard': 1,
@@ -173,11 +173,11 @@ describe('parse-failure alarm: prod only', () => {
 })
 
 describe('dashboard: every stage', () => {
-  it.each(['Beta', 'Gamma', 'Test', 'Prod'])('[RED] stage %s has exactly one dashboard in the processing stack', (stage) => {
+  it.each(['Beta', 'Gamma', 'Test', 'Prod'])('stage %s has exactly one dashboard in the processing stack', (stage) => {
     build(stage).processing.resourceCountIs('AWS::CloudWatch::Dashboard', 1)
   })
 
-  it('[RED] the dashboard body names namespace Parsely, the ingest rollup, and every headline metric', () => {
+  it('the dashboard body names namespace Parsely, the ingest rollup, and every headline metric', () => {
     const t = build('Beta').processing
     const [dash] = Object.values<any>(t.findResources('AWS::CloudWatch::Dashboard'))
     const body = JSON.stringify(dash.Properties.DashboardBody)
@@ -187,18 +187,18 @@ describe('dashboard: every stage', () => {
     expect(body).not.toContain('DataManager')
   })
 
-  it('[RED] the dashboard follows the stage (Environment value is the lower-cased stage)', () => {
+  it('the dashboard follows the stage (Environment value is the lower-cased stage)', () => {
     const body = (s: string) =>
       JSON.stringify(Object.values<any>(build(s).processing.findResources('AWS::CloudWatch::Dashboard'))[0].Properties.DashboardBody)
     expect(body('Beta')).toContain('beta')
     expect(body('Prod')).toContain('prod')
   })
 
-  it('[RED] Beta: baseline + one Dashboard and nothing else changes in resource types', () => {
+  it('Beta: baseline + one Dashboard and nothing else changes in resource types', () => {
     expect(counts(build('Beta').processing)).toEqual({ ...PROCESSING_BASELINE, 'AWS::CloudWatch::Dashboard': 1 })
   })
 
-  it('[GUARD] no dashboard or alarm in the API stack; its resource types stay at baseline (Beta and Prod)', () => {
+  it('no dashboard or alarm in the API stack; its resource types stay at baseline (Beta and Prod)', () => {
     expect(counts(build('Beta').api)).toEqual(API_BASELINE)
     expect(counts(build('Prod').api)).toEqual(API_BASELINE)
   })
@@ -210,7 +210,7 @@ describe('Lambda environment', () => {
     ['Gamma', 'gamma'],
     ['Prod', 'prod'],
     ['PROD', 'prod'],
-  ])('[RED] stage %s: ProcessingLambda has ENVIRONMENT=%s and POWERTOOLS_SERVICE_NAME=ingest', (stage, env) => {
+  ])('stage %s: ProcessingLambda has ENVIRONMENT=%s and POWERTOOLS_SERVICE_NAME=ingest', (stage, env) => {
     const v = vars(build(stage).processing, 'LLM_PROVIDER')
     expect(v.ENVIRONMENT).toBe(env)
     expect(v.POWERTOOLS_SERVICE_NAME).toBe('ingest')
@@ -219,13 +219,13 @@ describe('Lambda environment', () => {
   it.each([
     ['Beta', 'beta'],
     ['Prod', 'prod'],
-  ])('[RED] stage %s: DocumentsLambda has ENVIRONMENT=%s and POWERTOOLS_SERVICE_NAME=api', (stage, env) => {
+  ])('stage %s: DocumentsLambda has ENVIRONMENT=%s and POWERTOOLS_SERVICE_NAME=api', (stage, env) => {
     const v = vars(build(stage).api, 'LLM_MODEL_ID')
     expect(v.ENVIRONMENT).toBe(env)
     expect(v.POWERTOOLS_SERVICE_NAME).toBe('api')
   })
 
-  it('[GUARD] existing variables and settings of the ProcessingLambda are unchanged', () => {
+  it('existing variables and settings of the ProcessingLambda are unchanged', () => {
     const t = build('Beta').processing
     const f = fn(t, 'LLM_PROVIDER')
     expect(f.Properties.Environment.Variables).toMatchObject({
@@ -238,13 +238,13 @@ describe('Lambda environment', () => {
     expect(f.Properties).toMatchObject({ Timeout: 300, MemorySize: 512, Handler: 'index.handler', TracingConfig: { Mode: 'Active' } })
   })
 
-  it('[GUARD] existing variables of the DocumentsLambda are unchanged', () => {
+  it('existing variables of the DocumentsLambda are unchanged', () => {
     const v = vars(build('Beta').api, 'LLM_MODEL_ID')
     expect(v).toMatchObject({ LLM_PROVIDER: 'bedrock', LLM_MODEL_ID: 'us.amazon.nova-lite-v1:0' })
     expect(Object.keys(v)).toEqual(expect.arrayContaining(['DOCUMENT_TABLE', 'PROCESSED_BUCKET', 'CONFIG_TABLE']))
   })
 
-  it('[GUARD] the Archive Lambda environment is exactly what it was', () => {
+  it('the Archive Lambda environment is exactly what it was', () => {
     const t = build('Beta').processing
     const arch = Object.values<any>(t.findResources('AWS::Lambda::Function')).find((r) => 'GLACIER_BUCKET' in (r.Properties.Environment?.Variables ?? {}))!
     expect(Object.keys(arch.Properties.Environment.Variables)).toEqual(['GLACIER_BUCKET'])
