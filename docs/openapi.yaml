@@ -656,6 +656,18 @@ components:
             flagReason: { type: string }
             reviewReason: { type: string, description: Set when the document needs review. }
             capturedAt: { type: string, format: date-time, description: When the output was stored. }
+        vendorMatch:
+          type: string
+          enum: [Id, Alias, FreeText, None]
+          readOnly: true
+          description: >-
+            How the vendor the model returned relates to the tenant's configured vendors: `Id` (equals
+            a vendor id), `Alias` (equals an alias or label), `FreeText` (neither) or `None` (the model
+            returned no vendor). Comparison ignores case and surrounding whitespace, so `Id` does not mean
+            `vendorName` equals the id byte for byte. It describes the model's original value, not later
+            edits, and does not change `vendorName`. Written by processing and by single-document `reclassify` (which replaces it).
+            PATCH cannot change it. Absent when the vendor config could not be read, on documents
+            processed before this field existed, on pre-classified uploads and on `processing_error` records.
         processingContext:
           type: object
           readOnly: true

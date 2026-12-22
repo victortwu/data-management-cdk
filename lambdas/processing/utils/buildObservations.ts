@@ -1,6 +1,7 @@
 import { logger } from '../../shared/utils/logger'
 import { MAX_INPUT_CHARS } from '../adapters/constants'
-import type { BedrockAnalysisResult, Observations, ProcessingContext } from '../types'
+import type { BedrockAnalysisResult, ConfigItem, Observations, ProcessingContext } from '../types'
+import { matchVendor } from './matchVendor'
 import { promptHash } from './promptHash'
 
 export interface ObservationInput {
@@ -10,10 +11,12 @@ export interface ObservationInput {
   extractedText?: string
   modelId?: string
   latencyMs?: number
+  /** The tenant's VENDOR# config rows; `undefined` when unknown, which omits `vendorMatch`. */
+  vendors?: ConfigItem[]
 }
 
 /** Every attribute `buildObservations` can write. A reclassify removes these before rewriting them. */
-export const OBSERVATION_KEYS = ['originalOutput', 'processingContext'] as const satisfies readonly (keyof Observations)[]
+export const OBSERVATION_KEYS = ['originalOutput', 'processingContext', 'vendorMatch'] as const satisfies readonly (keyof Observations)[]
 
 /** Returns the record without observation attributes, so stale ones never outlive a failed rebuild. */
 export const withoutObservations = <T extends Observations>(record: T): Omit<T, (typeof OBSERVATION_KEYS)[number]> => {
@@ -74,6 +77,7 @@ export const buildObservations = (input: ObservationInput): Observations => {
     const observations: Observations = {
       originalOutput: { ...fields, capturedAt: new Date().toISOString() } as Observations['originalOutput'],
       processingContext: buildProcessingContext(input),
+      vendorMatch: input.vendors && matchVendor(analysis.vendorName, input.vendors),
     }
     // The JSON round trip also deep-copies and drops undefined values.
     const serialized = JSON.stringify(observations, (_k, v) => (v === null ? undefined : v))
