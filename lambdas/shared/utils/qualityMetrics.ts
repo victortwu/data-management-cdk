@@ -34,12 +34,14 @@ type MetricName =
 export type ParseStage = 'Extract' | 'Classify'
 
 const UNKNOWN = 'Unknown'
+const OTHER = 'Other'
 const KNOWN_TYPES: readonly string[] = DEFAULT_CONFIG.map((item) => item.sk.replace('TYPE#', ''))
 
-/** The document type as a bounded dimension value: a default type id, else `Unknown`. Never free text. */
+/** The document type as a bounded dimension value: a default type id, `Unknown` (none or the model's `unknown`), else `Other` (tenant-defined). Never free text. */
 const toDocumentTypeDimension = (documentType: unknown): string => {
   const type = typeof documentType === 'string' ? documentType.trim().toLowerCase() : ''
-  return KNOWN_TYPES.find((known) => known === type) ?? UNKNOWN
+  if (!type || type === 'unknown') return UNKNOWN
+  return KNOWN_TYPES.find((known) => known === type) ?? OTHER
 }
 
 /** Runs metric work so that nothing it does can fail the caller (naming note, section 7). */

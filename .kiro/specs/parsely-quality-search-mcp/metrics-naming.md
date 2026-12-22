@@ -21,8 +21,8 @@ Metrics are emitted as Embedded Metric Format (EMF) log records through AWS Lamb
 ## 2. Namespace and service dimension
 
 - Namespace is set once with Powertools (`namespace` option or `POWERTOOLS_METRICS_NAMESPACE`). Example: `Parsely`.
-- `Service` is a default dimension set from `POWERTOOLS_SERVICE_NAME`. Use a stable lower-kebab value per deployable unit (for example `ingest`, `api`). It separates Lambdas that share a namespace.
-- `Environment` is a default dimension with a small fixed set (`beta`, `prod`). Alarms are created for `prod` only.
+- `Service` is a default dimension set from `POWERTOOLS_SERVICE_NAME`. Powertools also adds a lowercase `service` default dimension; the code clears the defaults and sets `Service` and `Environment` itself, so only those two appear. Use a stable lower-kebab value per deployable unit (for example `ingest`, `api`). It separates Lambdas that share a namespace.
+- `Environment` is a default dimension with a small fixed set: the lower-cased stage name (`beta`, `gamma`, `prod`). Alarms are created for `prod` only.
 
 Every metric carries `Service` and `Environment`. Add further dimensions only from section 3.
 
@@ -33,7 +33,7 @@ Each distinct dimension combination is a separate billed custom metric, and dime
 | Allowed as a dimension | Why it is safe |
 |---|---|
 | `Service`, `Environment` | Fixed small sets. |
-| `DocumentType` | Bounded enum of document types, plus `Unknown`. |
+| `DocumentType` | Bounded enum of the default document type ids, plus `Unknown` (no type, or the model said `unknown`) and `Other` (a tenant-defined type). |
 | `Field` | Bounded enum of extracted fields (type, vendor, date, amount, invoice number). |
 | `VendorMatch` | Fixed enum: `Id`, `Alias`, `FreeText`. |
 | `Stage` | Fixed enum of pipeline stages (for latency and failures). |

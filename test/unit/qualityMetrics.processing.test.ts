@@ -194,12 +194,12 @@ describe('processing handler: status metrics', () => {
 })
 
 describe('processing handler: DocumentType stays bounded', () => {
-  it('a free-text document type becomes Unknown, never the text', async () => {
+  it('a free-text document type becomes Other, never the text', async () => {
     const weird = `Invoice from ${FREE_VENDOR} for ${TEXT_SENTINEL} and more words to make it long`
     mockAnalyze.mockResolvedValue({ ...base, documentType: weird })
     await run()
-    expect(emf.sum('DocumentsProcessed', { ...ROLL, DocumentType: 'Unknown' })).toBe(1)
-    expect(emf.dimValues('DocumentsProcessed', 'DocumentType')).toEqual(['Unknown'])
+    expect(emf.sum('DocumentsProcessed', { ...ROLL, DocumentType: 'Other' })).toBe(1)
+    expect(emf.dimValues('DocumentsProcessed', 'DocumentType')).toEqual(['Other'])
     expect(leaks(emf.records(), [TEXT_SENTINEL, FREE_VENDOR])).toEqual([])
   })
 
@@ -510,14 +510,5 @@ describe('processing handler: review follow-ups', () => {
     expect(emf.sum('DocumentsProcessed', { ...ROLL, DocumentType: 'Other' })).toBe(1)
     expect(emf.sum('DocumentsProcessed', { ...ROLL, DocumentType: 'Unknown' })).toBe(0)
     expect(emf.total('UnknownType', ROLL)).toBe(0)
-  })
-
-  it('a document whose save fails is not counted as processed', async () => {
-    mockAnalyze.mockResolvedValue({ ...base })
-    ddbMock.on(PutCommand).rejectsOnce(new Error('ddb down')).resolves({})
-    await run()
-    expect(emf.total('DocumentsProcessed', ROLL)).toBe(0)
-    expect(emf.total('LowConfidence', ROLL)).toBe(0)
-    expect(emf.sum('DocumentsFailed', { service: 'data-manager' }, 'DataManager')).toBe(1)
   })
 })

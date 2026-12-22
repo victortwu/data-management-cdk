@@ -66,7 +66,7 @@ Classification quality metrics use namespace `Parsely`. Every series has the dim
 | `FieldCorrected` | Count | `Field` (`Type`, `Vendor`, `Date`, `Amount`, `InvoiceNumber`), plus a set with `Vendor` | A `PATCH` changes a field to a value that differs from the stored model output. `Vendor` is a configured vendor id or `Other`. |
 | `ObservabilityWriteFailed` | Count | `Stage` (`Observations`) | The observation attributes could not be built and the document was saved without them |
 
-`DocumentType` is one of the default document types or `Unknown`. Tenant ids, document ids, document text and free-text vendor names never appear in these records. A reclassify emits the per-classification metrics but not `DocumentsProcessed`. Counting is at least once: a queue message delivered twice is counted twice, as the legacy metrics are. A failed metric call is logged and never fails processing or a request.
+`DocumentType` is one of the default document types, `Unknown` (no type, or the model said `unknown`) or `Other` (a tenant-defined type). Tenant ids, document ids, document text and free-text vendor names never appear in these records. A reclassify emits the per-classification metrics but not `DocumentsProcessed`. Counting is at least once: a queue message delivered twice is counted twice, as the legacy metrics are. A failed metric call is logged and never fails processing or a request.
 
 The processing stack adds a `parsely-quality-{environment}` dashboard in every stage. In prod only, it adds an alarm on the parse-failure share (`ParseFailure / DocumentsProcessed` for `Service=ingest`) above 0.2 for 3 consecutive hours. An hour with fewer than 10 documents counts as not breaching, and so does missing data. The alarm has no action configured.
 

@@ -43,3 +43,10 @@ Powertools 2.33.0 verification (executable in `test/unit/qualityMetrics.powertoo
 - Alarm and dashboard live in the processing stack. No SNS topic or alarm action is added here.
 - Existing unwrapped legacy `metrics.addMetric` calls in `processing/index.ts` stay as they are (out of scope).
 - Gaps for VERIFY: email multi-document records, SQS double delivery counting, `ModelThrottled` (no throttle path exists), full `cdk diff`.
+
+## Review decisions (2026-12-21)
+
+- Reclassify numerators (`LowConfidence`, `NeedsReview`, ...) carry `Service=api`; the dashboard and the alarm read `Service=ingest`, so a bulk reclassify cannot skew the ingest shares. A share is only meaningful within one `Service`.
+- `DocumentsProcessed` still counts a document before its save (at least once, decided at RED). A failed save is counted as processed and as a processing_error.
+- `DocumentType` gains `Other` for tenant-defined types, so they are not mistaken for the model's `unknown`.
+- Open for Victor: (a) the prod alarm has no action; an SNS topic is a follow-up. (b) `Vendor` on `FieldCorrected` is bounded per tenant but not globally; a global cap or an allowlist is a follow-up if tenant count grows. (c) the 10-documents-per-hour guard keeps a low-traffic night from breaching, so a total outage at night is silent; tune the guard or period after A7 sees real volume. (d) `ParseFailure{Classify}` also counts a thrown model call (throttle, timeout).
