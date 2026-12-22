@@ -502,3 +502,22 @@ describe('processing handler: existing DataManager metrics unchanged (characteri
     expect(ebMock.commandCalls(PutEventsCommand)).toHaveLength(1)
   })
 })
+
+describe('processing handler: review follow-ups', () => {
+  it('a tenant-defined type is bucketed as Other, not Unknown', async () => {
+    mockAnalyze.mockResolvedValue({ ...base, documentType: 'purchase-order' })
+    await run()
+    expect(emf.sum('DocumentsProcessed', { ...ROLL, DocumentType: 'Other' })).toBe(1)
+    expect(emf.sum('DocumentsProcessed', { ...ROLL, DocumentType: 'Unknown' })).toBe(0)
+    expect(emf.total('UnknownType', ROLL)).toBe(0)
+  })
+
+  it('a document whose save fails is not counted as processed', async () => {
+    mockAnalyze.mockResolvedValue({ ...base })
+    ddbMock.on(PutCommand).rejectsOnce(new Error('ddb down')).resolves({})
+    await run()
+    expect(emf.total('DocumentsProcessed', ROLL)).toBe(0)
+    expect(emf.total('LowConfidence', ROLL)).toBe(0)
+    expect(emf.sum('DocumentsFailed', { service: 'data-manager' }, 'DataManager')).toBe(1)
+  })
+})
