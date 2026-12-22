@@ -26,7 +26,7 @@
  *      any ddb.send call. Applies to a name that has both ('BetaProdDocs') too.
  *   2. Order: PutCommand (scratch item, no index-key attributes) -> UpdateCommand (null keys)
  *      -> QueryCommand IndexName 'ByType' -> QueryCommand IndexName 'ByVendor' -> DeleteCommand.
- *   3. UpdateCommand has the SAME UpdateExpression / ExpressionAttributeNames as the keyword
+ *   3. UpdateCommand has the handler's UpdateExpression (except subType is escaped as #st, see below) / ExpressionAttributeNames as the keyword
  *      reprocess (reprocessDocuments.ts) and :st,:vn,:td,:vd === null. Key is
  *      { tenantId: SCRATCH_TENANT_ID, documentId }. Values mirror an unmatched document:
  *      :dt 'unknown', :status 'needs_review', :tags ['unknown'], :sd 'needs_review#<ISO>'.

@@ -171,19 +171,20 @@ paths:
           (case-insensitive substring); `unknown` when nothing matches.
         * Vendor: the first vendor config with an alias found in the text; its slug (the part
           after `VENDOR#`) becomes `vendorName`.
-        * Attempts one `UpdateItem` per document that sets `documentType`, `subType`, `vendorName`,
+        * Attempts one `UpdateItem` per document with a stored text that sets `documentType`, `subType`, `vendorName`,
           `status` (`processed`, or `needs_review` for `unknown`), `tags`, `typeDate`, `vendorDate`
           and `statusDate`, and removes `reviewReason`. Does not touch `version` or `confidence`,
           and emits no event.
         * For a document with no sub-type match, no vendor match or type `unknown`, the code binds
           `null` for `subType`, `vendorName`, and for `typeDate` (type `unknown`) and `vendorDate`
           (no vendor). `typeDate` and `vendorDate` are index sort keys (`ByType`, `ByVendor`).
-        * Verified against DynamoDB (`scripts/check-null-index-keys.ts`): the update fails for every
-          document. The update expression uses `subType` unaliased, a DynamoDB reserved word, so
-          DynamoDB rejects it with `ValidationException` before looking at any value. With that
-          alias fixed, a `null` index key is also rejected (`ValidationException`: type mismatch
-          for index key `typeDate`, expected `S`, actual `NULL`). A failed document is counted in
-          `failed` and keeps its previous values, so today `processed` is always 0.
+        * **Known defect, verified against DynamoDB** (`scripts/check-null-index-keys.ts`, Beta):
+          the update expression uses `subType` unaliased, a DynamoDB reserved word, and DynamoDB
+          rejects it with `ValidationException` (`reserved keyword: subType`). Every document that
+          reaches the update fails, counted in `failed` with its previous values kept. With
+          `subType` aliased, a document with no type match (`typeDate`) or no vendor match
+          (`vendorDate`) is also rejected (`ValidationException`: type mismatch for index key
+          `typeDate`, expected `S`, actual `NULL`).
 
         The Lambda timeout is 60 s and the HTTP API integration limit is 30 s, so a large tenant can
         time out at the gateway while the Lambda keeps running.

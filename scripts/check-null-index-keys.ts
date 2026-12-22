@@ -38,9 +38,9 @@ export interface NullIndexProbeResult extends ProbeClassification {
 }
 
 const assertBetaTable = (tableName: string): void => {
-  if (!tableName.includes('Beta') || /prod/i.test(tableName)) {
+  if (!tableName.includes('Beta') || /prod|[:/]/i.test(tableName)) {
     throw new Error(
-      `Refusing to run: table name must contain "Beta" and not "prod": "${tableName}"`,
+      `Refusing to run: table name must be a plain name containing "Beta", not "prod", no ARN: "${tableName}"`,
     )
   }
 }
@@ -108,8 +108,9 @@ const updateWithNullKeys = async (
     )
     return { accepted: true }
   } catch (error) {
-    // Only a ValidationException is evidence about key types; AccessDenied, throttling etc. are not.
-    if (error instanceof Error && error.name === 'ValidationException') {
+    // Only a key type mismatch is evidence about key types. Any other error (reserved word, AccessDenied,
+    // throttling) says nothing about them and is rethrown after cleanup.
+    if (error instanceof Error && error.name === 'ValidationException' && /Type mismatch for Index Key/.test(error.message)) {
       return { accepted: false, errorName: error.name, errorMessage: error.message }
     }
     throw error
@@ -126,6 +127,12 @@ export const runNullIndexProbe = async (
   const key = { tenantId: SCRATCH_TENANT_ID, documentId }
   await ddb.send(new PutCommand({ TableName: tableName, Item: key }))
 
+  const deleteScratch = () =>
+    ddb
+      .send(new DeleteCommand({ TableName: tableName, Key: key }))
+      .then(() => 'deleted' as const)
+      .catch(() => 'failed' as const)
+
   let classification: ProbeClassification
   try {
     const update = await updateWithNullKeys(ddb, tableName, documentId)
@@ -134,14 +141,11 @@ export const runNullIndexProbe = async (
       : { byTypeHit: false, byVendorHit: false }
     classification = classifyProbeResult({ update, ...hits })
   } catch (error) {
-    await ddb.send(new DeleteCommand({ TableName: tableName, Key: key })).catch(() => undefined)
+    if ((await deleteScratch()) === 'failed') console.error(`Cleanup failed: delete ${SCRATCH_TENANT_ID}/${documentId} manually.`)
     throw error
   }
 
-  const cleanup = await ddb
-    .send(new DeleteCommand({ TableName: tableName, Key: key }))
-    .then(() => 'deleted' as const)
-    .catch(() => 'failed' as const)
+  const cleanup = await deleteScratch()
   return { ...classification, tenantId: SCRATCH_TENANT_ID, documentId, cleanup }
 }
 
