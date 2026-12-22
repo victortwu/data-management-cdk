@@ -12,10 +12,11 @@ process.env.CONFIG_TABLE = 'Test-Beta-ConfigTable'
 process.env.PROCESSED_BUCKET = 'test-beta-processed'
 
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
-import { DynamoDBDocumentClient, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
+import { DeleteCommand, DynamoDBDocumentClient, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3'
 import { mockClient } from 'aws-sdk-client-mock'
 
+import { runNullIndexProbe } from '../../scripts/check-null-index-keys'
 import { reprocessDocuments } from '../../lambdas/documents/handlers/reprocessDocuments'
 
 const ddbMock = mockClient(DynamoDBDocumentClient)
@@ -75,10 +76,28 @@ describe('CHARACTERIZATION: reprocessDocuments binds null index keys when nothin
 })
 
 describe('CHARACTERIZATION: reserved word in the keyword reprocess UpdateExpression', () => {
-  it('uses subType unescaped; DynamoDB rejects it on Beta (verified 2026-12-21), so every document counts as failed', async () => {
+  it('pins subType unescaped in the expression (reserved word; Beta rejected it 2026-12-21)', async () => {
     await reprocessDocuments('t1', ddb)
     const input = ddbMock.commandCalls(UpdateCommand)[0].args[0].input
     expect(input.UpdateExpression).toContain('subType = :st')
     expect(input.ExpressionAttributeNames).toEqual({ '#s': 'status' })
+  })
+})
+
+describe('probe/handler drift guard', () => {
+  it('the probe sends the handler UpdateExpression, differing only by the #st escape of subType', async () => {
+    await reprocessDocuments('t1', ddb)
+    const handler = ddbMock.commandCalls(UpdateCommand)[0].args[0].input
+    ddbMock.reset()
+    ddbMock.on(UpdateCommand).resolves({})
+    ddbMock.on(QueryCommand).resolves({ Items: [] })
+    ddbMock.on(PutCommand).resolves({})
+    ddbMock.on(DeleteCommand).resolves({})
+    await runNullIndexProbe({ ddb: ddbMock as never, tableName: 'Test-Beta-DocumentTable' })
+    const probe = ddbMock.commandCalls(UpdateCommand)[0].args[0].input
+    expect(probe.UpdateExpression).toBe(handler.UpdateExpression!.replace('subType = :st', '#st = :st'))
+    expect(probe.ExpressionAttributeNames).toEqual({ ...handler.ExpressionAttributeNames, '#st': 'subType' })
+    const nulls = (v: Record<string, unknown> | undefined) => Object.keys(v ?? {}).filter((k) => v![k] === null).sort()
+    expect(nulls(probe.ExpressionAttributeValues)).toEqual(nulls(handler.ExpressionAttributeValues))
   })
 })

@@ -72,7 +72,7 @@ beforeEach(() => {
 })
 
 describe('runNullIndexProbe: Beta guard', () => {
-  it.each(['Parsely-Prod-DocumentTable', 'Parsely-DocumentTable', 'beta-lowercase', '', 'BetaProdDocs', 'Beta-prod-docs'])(
+  it.each(['arn:aws:dynamodb:us-west-2:111111111111:table/Parsely-Beta-Docs', 'Parsely-Beta/Docs', 'Parsely-Prod-DocumentTable', 'Parsely-DocumentTable', 'beta-lowercase', '', 'BetaProdDocs', 'Beta-prod-docs'])(
     'refuses table %p before any DynamoDB call',
     async (name) => {
       await expect(run(name)).rejects.toThrow(/Beta/)
@@ -158,6 +158,16 @@ describe('runNullIndexProbe: verdicts from stubbed DynamoDB', () => {
     expect(r.verdict).toBe('rejected')
     expect(r.summary).toContain('ValidationException')
     expect(r.cleanup).toBe('deleted')
+    expect(ddbMock.commandCalls(DeleteCommand)).toHaveLength(1)
+  })
+
+  it('a ValidationException that is not a key type mismatch is no evidence: cleaned up and rethrown', async () => {
+    ddbMock.on(UpdateCommand).rejects(
+      Object.assign(new Error('Invalid UpdateExpression: Attribute name is a reserved keyword; reserved keyword: subType'), {
+        name: 'ValidationException',
+      }),
+    )
+    await expect(run()).rejects.toThrow(/reserved keyword/)
     expect(ddbMock.commandCalls(DeleteCommand)).toHaveLength(1)
   })
 
