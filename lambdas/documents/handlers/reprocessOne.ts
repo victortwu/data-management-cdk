@@ -6,6 +6,7 @@ import { respond } from '../../shared/utils/respond'
 import { fetchExtractedText } from '../utils/fetchExtractedText'
 import { emitDocumentProcessedEvent } from '../../processing/utils/emitDocumentProcessedEvent'
 import { buildBedrockPrompt } from '../../processing/utils/buildBedrockPrompt'
+import { buildObservations } from '../../processing/utils/buildObservations'
 import { saveMetadata } from '../../processing/utils/saveMetadata'
 import { createBedrockAdapter } from '../../processing/adapters/bedrock'
 import type { DocumentRecord, DocumentStatus } from '../../processing/types'
@@ -86,8 +87,11 @@ export const reprocessOne = async (
     // 4. Patch metadata: refresh the classification fields, preserve storage/identity
     //    fields (documentId/source/fileType/uploadedAt/*Uri). `saveMetadata` re-derives
     //    the GSI composite keys (typeDate/vendorDate/statusDate) exactly as processing does.
+    //    Observations are rewritten from this run; if they fail, the stored ones no longer
+    //    describe the working values, so they are removed (design D6).
+    const { originalOutput: _stale, ...rest } = doc
     const updated: DocumentRecord = {
-      ...doc,
+      ...rest,
       status,
       reviewReason,
       documentDate: analysis.documentDate,
@@ -101,6 +105,7 @@ export const reprocessOne = async (
       tags: [analysis.documentType, analysis.subType, analysis.vendorName].filter(
         Boolean,
       ) as string[],
+      ...buildObservations({ analysis, reviewReason }),
     }
     await saveMetadata(tenantId, updated, ddb)
 

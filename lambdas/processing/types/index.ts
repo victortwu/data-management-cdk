@@ -5,7 +5,7 @@ export type DocumentStatus =
   | 'action_required'
   | 'archived'
 
-export interface DocumentRecord {
+export interface DocumentRecord extends Observations {
   documentId: string
   status: DocumentStatus
   reviewReason?: string
@@ -38,6 +38,17 @@ export interface BedrockAnalysisResult {
   description?: string
   confidence: 'high' | 'medium' | 'low'
   flagReason?: string
+}
+
+/** The model's result as returned, plus when it was captured. Read-only after write. */
+export interface OriginalOutput extends BedrockAnalysisResult {
+  reviewReason?: string
+  capturedAt: string
+}
+
+/** Attributes stored next to a document's working values (design D1). */
+export interface Observations {
+  originalOutput?: OriginalOutput
 }
 
 export interface ConfigItem {
