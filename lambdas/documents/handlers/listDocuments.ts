@@ -7,14 +7,16 @@ const MAX_QUERY_ITERATIONS = 10
 
 // Most selective first: the first supplied one is queried, the rest become filters.
 const INDEXES = [
-  { param: 'vendorName', index: 'ByVendor', sortKey: 'vendorDate' },
-  { param: 'documentType', index: 'ByType', sortKey: 'typeDate' },
-  { param: 'status', index: 'ByStatus', sortKey: 'statusDate' },
+  { param: 'vendorName', index: 'ByVendor', sortKey: 'vendorDate', datedKey: true },
+  { param: 'documentType', index: 'ByType', sortKey: 'typeDate', datedKey: true },
+  { param: 'status', index: 'ByStatus', sortKey: 'statusDate', datedKey: false },
 ] as const
 const EQUALITY_FILTERS = ['status', 'documentType', 'confidence', 'source']
 
 const badToken = () =>
   respond(400, { error: 'VALIDATION_ERROR', message: 'nextToken is malformed or not valid here' })
+
+const emptyPage = () => respond(200, { documents: [], nextToken: null, count: 0 })
 
 const decodeToken = (token: string, tenantId: string): Record<string, unknown> | undefined => {
   try {
@@ -34,12 +36,15 @@ export const listDocuments = async (
   ddb: DynamoDBDocumentClient,
 ) => {
   const qs = event.queryStringParameters ?? {}
-  const limit = Math.min(Number(qs.limit) || 25, 100)
+  const limit = Math.min(Math.max(Math.floor(Number(qs.limit)) || 25, 1), 100)
   let startKey: Record<string, unknown> | undefined
   if (qs.nextToken) {
     startKey = decodeToken(qs.nextToken, tenantId)
     if (!startKey) return badToken()
   }
+
+  // A reversed range matches nothing (as before); no query needed.
+  if (qs.startDate && qs.endDate && qs.startDate > qs.endDate) return emptyPage()
 
   const chosen = INDEXES.find(({ param }) => qs[param])
   const names: Record<string, string> = {}
@@ -49,11 +54,13 @@ export const listDocuments = async (
   let dateInKey = false
 
   if (chosen) {
-    const { param, sortKey } = chosen
+    const { param, sortKey, datedKey } = chosen
     const prefix = `${qs[param]}#`
     // Sort keys that carry the document date take the range so Limit applies after it.
-    dateInKey = sortKey !== 'statusDate' && Boolean(qs.startDate || qs.endDate)
+    dateInKey = datedKey && Boolean(qs.startDate || qs.endDate)
     if (dateInKey) {
+      // End-only lower bound `0` keeps undated rows (`<value>#`) out; an endDate below it matches nothing.
+      if (!qs.startDate && qs.endDate! < '0') return emptyPage()
       keyCondition += ` AND ${sortKey} BETWEEN :lo AND :hi`
       values[':lo'] = `${prefix}${qs.startDate ?? '0'}`
       values[':hi'] = `${prefix}${qs.endDate ?? '\uffff'}`
@@ -63,22 +70,17 @@ export const listDocuments = async (
     }
   }
 
-  for (const attr of EQUALITY_FILTERS) {
-    if (!qs[attr] || attr === chosen?.param) continue
+  const addFilter = (attr: string, op: string, value: string, key: string) => {
     names[`#${attr}`] = attr
-    values[`:${attr}`] = qs[attr]
-    filters.push(`#${attr} = :${attr}`)
+    values[`:${key}`] = value
+    filters.push(`#${attr} ${op} :${key}`)
+  }
+  for (const attr of EQUALITY_FILTERS) {
+    if (qs[attr] && attr !== chosen?.param) addFilter(attr, '=', qs[attr], attr)
   }
   if (!dateInKey) {
-    if (qs.startDate || qs.endDate) names['#documentDate'] = 'documentDate'
-    if (qs.startDate) {
-      values[':startDate'] = qs.startDate
-      filters.push('#documentDate >= :startDate')
-    }
-    if (qs.endDate) {
-      values[':endDate'] = qs.endDate
-      filters.push('#documentDate <= :endDate')
-    }
+    if (qs.startDate) addFilter('documentDate', '>=', qs.startDate, 'startDate')
+    if (qs.endDate) addFilter('documentDate', '<=', qs.endDate, 'endDate')
   }
 
   const params: QueryCommandInput = {
@@ -97,9 +99,20 @@ export const listDocuments = async (
   const documents: Record<string, unknown>[] = []
   let lastKey = startKey
   for (let i = 0; i < MAX_QUERY_ITERATIONS && documents.length < limit; i++) {
-    const result = await ddb.send(
-      new QueryCommand({ ...params, Limit: limit - documents.length, ExclusiveStartKey: lastKey }),
-    )
+    let result
+    try {
+      result = await ddb.send(
+        new QueryCommand({
+          ...params,
+          Limit: limit - documents.length,
+          ExclusiveStartKey: lastKey,
+        }),
+      )
+    } catch (err) {
+      // A tenant-valid token that does not fit this index or filter shape.
+      if (startKey && (err as Error).name === 'ValidationException') return badToken()
+      throw err
+    }
     documents.push(...(result.Items ?? []))
     lastKey = result.LastEvaluatedKey
     if (!lastKey) break

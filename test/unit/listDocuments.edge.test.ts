@@ -69,7 +69,9 @@ describe('ValidationException from Query maps to 400', () => {
   })
 
   test('other errors still propagate', async () => {
-    ddbMock.on(QueryCommand).rejects(Object.assign(new Error('boom'), { name: 'InternalServerError' }))
+    ddbMock
+      .on(QueryCommand)
+      .rejects(Object.assign(new Error('boom'), { name: 'InternalServerError' }))
     await expect(call({ documentType: 'tax' })).rejects.toThrow('boom')
   })
 })
