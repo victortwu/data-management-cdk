@@ -120,6 +120,7 @@ paths:
         A page is filled by repeating the query (at most 10 calls) until `limit` items are
         collected or the index is exhausted. If the cap is reached, the page can hold fewer than
         `limit` items while `nextToken` is non-null; pass it to continue.
+      parameters:
         - name: limit
           in: query
           schema: { type: integer, default: 25, maximum: 100 }
@@ -133,15 +134,15 @@ paths:
         - name: status
           in: query
           schema: { type: string }
-          description: Query the `ByStatus` index with `begins_with(statusDate, "{status}#")`.  Used as the index when no `documentType` or `vendorName` is given, otherwise as a filter.
+          description: Query the `ByStatus` index with `begins_with(statusDate, "{status}#")`. Used as the index when no `documentType` or `vendorName` is given, otherwise as a filter.
         - name: documentType
           in: query
           schema: { type: string }
-          description: Query the `ByType` index with `begins_with(typeDate, "{documentType}#")`.  Used as the index when no `vendorName` is given, otherwise as a filter.
+          description: Query the `ByType` index with `begins_with(typeDate, "{documentType}#")`. Used as the index when no `vendorName` is given, otherwise as a filter.
         - name: vendorName
           in: query
           schema: { type: string }
-          description: Query the `ByVendor` index with `begins_with(vendorDate, "{vendorName}#")` (the vendor slug, exact).  Always the index when given.
+          description: Query the `ByVendor` index with `begins_with(vendorDate, "{vendorName}#")` (the vendor slug, exact). Always the index when given.
         - name: startDate
           in: query
           schema: { type: string }
