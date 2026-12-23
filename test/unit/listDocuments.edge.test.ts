@@ -82,7 +82,7 @@ describe('limit normalisation', () => {
     ['0', 25],
     ['2.5', 2],
     ['abc', 25],
-    ['0.5', 1],
+    ['0.5', 25],
   ])('limit=%s sends Limit %i and queries', async (limit, expected) => {
     ddbMock.on(QueryCommand).resolves({ Items: [{ documentId: '1' }] })
     const res = await call({ limit })
