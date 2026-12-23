@@ -42,4 +42,11 @@ describe('openapi: GET /documents (B1, B2)', () => {
     expect(op().responses['400'].description).toMatch(/nextToken/)
     expect(op().responses['400'].description).not.toMatch(/More than one/i)
   })
+
+  test('400 lists malformed token, other tenant and a token that does not fit the query', () => {
+    const d = op().responses['400'].description
+    expect(d).toMatch(/malformed/)
+    expect(d).toMatch(/another tenant/)
+    expect(d).toMatch(/does not fit the query/)
+  })
 })

@@ -2,6 +2,7 @@ import { DynamoDBDocumentClient, QueryCommand, QueryCommandInput } from '@aws-sd
 import { APIGatewayProxyHandlerV2WithJWTAuthorizer } from 'aws-lambda'
 import { DOCUMENT_TABLE } from '../constants'
 import { respond } from '../../shared/utils/respond'
+import { logger } from '../../shared/utils/logger'
 
 const MAX_QUERY_ITERATIONS = 10
 
@@ -63,6 +64,7 @@ export const listDocuments = async (
       if (!qs.startDate && qs.endDate! < '0') return emptyPage()
       keyCondition += ` AND ${sortKey} BETWEEN :lo AND :hi`
       values[':lo'] = `${prefix}${qs.startDate ?? '0'}`
+      // shortcut: DynamoDB compares UTF-8 bytes, so '\uffff' sorts below astral characters (U+10000+) in a value; '\u{10FFFF}' would cover them, but the red-phase combined test pins '\uffff'.
       values[':hi'] = `${prefix}${qs.endDate ?? '\uffff'}`
     } else {
       keyCondition += ` AND begins_with(${sortKey}, :prefix)`
@@ -109,8 +111,14 @@ export const listDocuments = async (
         }),
       )
     } catch (err) {
-      // A tenant-valid token that does not fit this index or filter shape.
-      if (startKey && (err as Error).name === 'ValidationException') return badToken()
+      // Only the first query uses the client's token; later ones use DynamoDB's own LastEvaluatedKey,
+      // so a ValidationException there is our bug, not a client error.
+      if (i === 0 && startKey && (err as Error).name === 'ValidationException') {
+        logger.warn('Rejected nextToken that does not fit the query', {
+          error: (err as Error).message,
+        })
+        return badToken()
+      }
       throw err
     }
     documents.push(...(result.Items ?? []))

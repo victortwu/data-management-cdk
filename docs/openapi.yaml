@@ -119,8 +119,12 @@ paths:
         `endDate` the response is an empty page (`documents: []`, `nextToken: null`) and nothing
         is queried.
 
-        `confidence` is not validated: an unknown value matches nothing. A `nextToken` is only
-        valid with the same filters that produced it; with different filters it yields 400.
+        `confidence` is not validated: an unknown value matches nothing. A `nextToken` must fit the
+        query it continues. A token from a different index, a different `vendorName`,
+        `documentType` or `status` value that selects the index, or a different key-condition date
+        range yields 400. Changing only a post-filter (`confidence`, `source`, a `status` or
+        `documentType` that is not the chosen index, or the dates when they are applied as a
+        filter) is accepted and returns 200 with the continued scan.
 
         A page is filled by repeating the query (at most 10 calls) until `limit` items are
         collected or the index is exhausted. If the cap is reached, the page can hold fewer than
@@ -135,7 +139,7 @@ paths:
         - name: nextToken
           in: query
           schema: { type: string }
-          description: Opaque cursor from a previous response (base64url JSON of DynamoDB `LastEvaluatedKey`). A malformed token, one issued for another tenant, or one used with different filters yields 400.
+          description: Opaque cursor from a previous response (base64url JSON of DynamoDB `LastEvaluatedKey`). A malformed token, one issued for another tenant, or one that does not fit the query (different index, index-selecting value or key-condition date range) yields 400.
         - name: status
           in: query
           schema: { type: string }
@@ -172,7 +176,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ListDocumentsResponse'
         '400':
-          description: '`nextToken` is malformed or was issued for another tenant.'
+          description: '`nextToken` is malformed, was issued for another tenant, or does not fit the query.'
           content:
             application/json:
               schema:
