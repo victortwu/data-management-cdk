@@ -68,6 +68,31 @@ describe('ValidationException from Query maps to 400', () => {
     expect(body(res).error).toBe('VALIDATION_ERROR')
   })
 
+  const validationErr = () =>
+    Object.assign(new Error('Invalid ExpressionAttributeValue'), { name: 'ValidationException' })
+
+  test('ValidationException without a nextToken is rethrown, not 400', async () => {
+    ddbMock.on(QueryCommand).rejects(validationErr())
+    await expect(call({ documentType: 'tax' })).rejects.toThrow('Invalid ExpressionAttributeValue')
+  })
+
+  test('ValidationException on the 2nd query of a page-fill loop is rethrown', async () => {
+    ddbMock
+      .on(QueryCommand)
+      .resolvesOnce({ Items: [{ id: 1 }], LastEvaluatedKey: { tenantId: TENANT, k: 1 } })
+      .rejects(validationErr())
+    await expect(
+      call({ documentType: 'tax', limit: '5', nextToken: enc({ tenantId: TENANT, x: 1 }) }),
+    ).rejects.toThrow('Invalid ExpressionAttributeValue')
+    expect(inputs()).toHaveLength(2)
+  })
+
+  test('first-query ValidationException with a token still gives 400', async () => {
+    ddbMock.on(QueryCommand).rejects(validationErr())
+    const res = await call({ documentType: 'tax', nextToken: enc({ tenantId: TENANT, x: 1 }) })
+    expect(res.statusCode).toBe(400)
+  })
+
   test('other errors still propagate', async () => {
     ddbMock
       .on(QueryCommand)
