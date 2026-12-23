@@ -99,39 +99,59 @@ paths:
     get:
       tags: [Documents]
       operationId: listDocuments
-      summary: List documents (newest first, one optional index filter, date range, pagination)
+      summary: List documents (newest first, combinable filters, date range, pagination)
       description: |
         Results are sorted descending by the sort key of the queried index (`ScanIndexForward=false`):
-        document id (ULID) without a filter, `statusDate`, `typeDate` or `vendorDate` with one.
+        document id (ULID) without an index filter, `statusDate`, `typeDate` or `vendorDate` with one.
         Items are returned as stored (including `typeDate`, `vendorDate`, `statusDate`, `tenantId`);
         no presigned URLs.
 
-        `startDate`/`endDate` are applied as a DynamoDB FilterExpression on `documentDate`
-        **after** `limit` items are read, so a page can contain fewer than `limit` items (even zero)
-        while `nextToken` is still non-null. Dates are compared as strings; no format is validated.
+        Filters can be combined. The most selective index among `vendorName` (`ByVendor`),
+        `documentType` (`ByType`) and `status` (`ByStatus`) is queried, in that order. Every other
+        supplied filter (`status`, `documentType`, `confidence`, `source`) is an equality
+        FilterExpression, so a document missing that attribute does not match. With only
+        `confidence` and/or `source`, the base table is queried by tenant.
+
+        `startDate`/`endDate` (inclusive, compared as strings, format not validated) go into the
+        key condition on `ByVendor` and `ByType`, whose sort keys end in the document date, so
+        `limit` applies after the range. On `ByStatus` (sort key holds the upload time) and on the
+        base table they are a FilterExpression on `documentDate`. If `startDate` is greater than
+        `endDate` the response is an empty page (`documents: []`, `nextToken: null`) and nothing
+        is queried.
+
+        `confidence` is not validated: an unknown value matches nothing. A `nextToken` must fit the
+        query it continues. A token from a different index, a different `vendorName`,
+        `documentType` or `status` value that selects the index, or a different key-condition date
+        range yields 400. Changing only a post-filter (`confidence`, `source`, a `status` or
+        `documentType` that is not the chosen index, or the dates when they are applied as a
+        filter) is accepted and returns 200 with the continued scan.
+
+        A page is filled by repeating the query (at most 10 calls) until `limit` items are
+        collected or the index is exhausted. If the cap is reached, the page can hold fewer than
+        `limit` items while `nextToken` is non-null; pass it to continue.
       parameters:
         - name: limit
           in: query
           schema: { type: integer, default: 25, maximum: 100 }
           description: >-
-            Parsed as `Math.min(Number(limit) || 25, 100)`: non-numeric or 0 gives 25, values above 100 give 100.
-            Negative values are not rejected and reach DynamoDB (likely a 500).
+            Parsed as `Math.min(Math.max(Math.floor(Number(limit)) || 25, 1), 100)`: non-numeric, 0 or a
+            fraction below 1 gives 25, negative values give 1, values above 100 give 100.
         - name: nextToken
           in: query
           schema: { type: string }
-          description: Opaque cursor from a previous response (base64url JSON of DynamoDB `LastEvaluatedKey`). A malformed token yields 500.
+          description: Opaque cursor from a previous response (base64url JSON of DynamoDB `LastEvaluatedKey`). A malformed token, one issued for another tenant, or one that does not fit the query (different index, index-selecting value or key-condition date range) yields 400.
         - name: status
           in: query
           schema: { type: string }
-          description: Query the `ByStatus` index with `begins_with(statusDate, "{status}#")`. Mutually exclusive with `documentType` and `vendorName`.
+          description: Query the `ByStatus` index with `begins_with(statusDate, "{status}#")`. Used as the index when no `documentType` or `vendorName` is given, otherwise as a filter.
         - name: documentType
           in: query
           schema: { type: string }
-          description: Query the `ByType` index with `begins_with(typeDate, "{documentType}#")`. Mutually exclusive with `status` and `vendorName`.
+          description: Query the `ByType` index with `begins_with(typeDate, "{documentType}#")`. Used as the index when no `vendorName` is given, otherwise as a filter.
         - name: vendorName
           in: query
           schema: { type: string }
-          description: Query the `ByVendor` index with `begins_with(vendorDate, "{vendorName}#")` (the vendor slug, exact). Mutually exclusive with `status` and `documentType`.
+          description: Query the `ByVendor` index with `begins_with(vendorDate, "{vendorName}#")` (the vendor slug, exact). Always the index when given.
         - name: startDate
           in: query
           schema: { type: string }
@@ -140,6 +160,14 @@ paths:
           in: query
           schema: { type: string }
           description: Keep documents with `documentDate <= endDate` (string comparison, inclusive).
+        - name: confidence
+          in: query
+          schema: { type: string, enum: [high, medium, low] }
+          description: Keep documents whose `confidence` equals this value.
+        - name: source
+          in: query
+          schema: { type: string }
+          description: Keep documents whose `source` equals this value.
       responses:
         '200':
           description: A page of documents.
@@ -148,7 +176,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ListDocumentsResponse'
         '400':
-          description: More than one of `status`, `documentType`, `vendorName` supplied.
+          description: '`nextToken` is malformed, was issued for another tenant, or does not fit the query.'
           content:
             application/json:
               schema:
