@@ -32,6 +32,11 @@ describe('openapi: GET /documents (B1, B2)', () => {
     expect(op().description).not.toMatch(/after\*\* `limit`|after `limit`/i)
   })
 
+  test('description states the key condition and the 10-call cap', () => {
+    expect(op().description).toMatch(/key\s+condition/i)
+    expect(op().description).toMatch(/at most 10 calls/i)
+  })
+
   test('400 is documented for a malformed or foreign nextToken, not for filter combinations', () => {
     expect(op().responses['400']).toBeDefined()
     expect(op().responses['400'].description).toMatch(/nextToken/)

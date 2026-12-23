@@ -115,7 +115,12 @@ paths:
         `startDate`/`endDate` (inclusive, compared as strings, format not validated) go into the
         key condition on `ByVendor` and `ByType`, whose sort keys end in the document date, so
         `limit` applies after the range. On `ByStatus` (sort key holds the upload time) and on the
-        base table they are a FilterExpression on `documentDate`.
+        base table they are a FilterExpression on `documentDate`. If `startDate` is greater than
+        `endDate` the response is an empty page (`documents: []`, `nextToken: null`) and nothing
+        is queried.
+
+        `confidence` is not validated: an unknown value matches nothing. A `nextToken` is only
+        valid with the same filters that produced it; with different filters it yields 400.
 
         A page is filled by repeating the query (at most 10 calls) until `limit` items are
         collected or the index is exhausted. If the cap is reached, the page can hold fewer than
@@ -125,12 +130,12 @@ paths:
           in: query
           schema: { type: integer, default: 25, maximum: 100 }
           description: >-
-            Parsed as `Math.min(Number(limit) || 25, 100)`: non-numeric or 0 gives 25, values above 100 give 100.
-            Negative values are not rejected and reach DynamoDB (likely a 500).
+            Parsed as `Math.min(Math.max(Math.floor(Number(limit)) || 25, 1), 100)`: non-numeric, 0 or a
+            fraction below 1 gives 25, negative values give 1, values above 100 give 100.
         - name: nextToken
           in: query
           schema: { type: string }
-          description: Opaque cursor from a previous response (base64url JSON of DynamoDB `LastEvaluatedKey`). A malformed token, or one issued for another tenant, yields 400.
+          description: Opaque cursor from a previous response (base64url JSON of DynamoDB `LastEvaluatedKey`). A malformed token, one issued for another tenant, or one used with different filters yields 400.
         - name: status
           in: query
           schema: { type: string }
